@@ -91,7 +91,7 @@
                         <a href="{{ $contactUrl }}"
                             class="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-all duration-300 hover:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)]">
                             {{ __('services.discuss_service') }}
-                            <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                            <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                         </a>
                     </div>
                 </div>
@@ -148,7 +148,7 @@
                     <a href="{{ route('projects.index') }}"
                         class="hidden shrink-0 items-center gap-1.5 text-sm font-semibold text-equator-bright transition-colors hover:text-equator-dark sm:inline-flex">
                         {{ __('services.all_projects') }}
-                        <i class="bi bi-arrow-right text-xs"></i>
+                        <x-icon name="arrow-right" class="h-3 w-3" />
                     </a>
                 </div>
 
@@ -164,7 +164,7 @@
                                 @else
                                     <div
                                         class="flex h-full w-full items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/25">
-                                        <i class="bi bi-buildings text-3xl"></i>
+                                        <x-icon name="building-2" class="h-[1.875rem] w-[1.875rem]" />
                                     </div>
                                 @endif
                             </div>
@@ -180,7 +180,7 @@
                                 </h3>
                                 @if ($project->location)
                                     <span class="mt-3 inline-flex items-center gap-1.5 text-xs text-slate-400">
-                                        <i class="bi bi-geo-alt"></i>{{ $project->location }}
+                                        <x-icon name="map-pin" class="h-4 w-4" />{{ $project->location }}
                                     </span>
                                 @endif
                             </div>
@@ -197,7 +197,7 @@
         <x-slot:back>
             <a href="{{ route('services.index') }}"
                 class="inline-flex items-center gap-2 rounded text-sm font-semibold text-white/55 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <x-icon name="arrow-left" class="h-4 w-4" />
                 {{ __('services.back_to_all') }}
             </a>
         </x-slot:back>

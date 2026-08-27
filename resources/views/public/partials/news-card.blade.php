@@ -7,7 +7,7 @@
         @else
             <div
                 class="flex h-full w-full items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/30">
-                <i class="bi bi-newspaper text-4xl"></i>
+                <x-icon name="newspaper" class="h-9 w-9" />
             </div>
         @endif
     </div>

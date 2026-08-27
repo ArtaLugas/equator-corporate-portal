@@ -635,14 +635,14 @@
                                             <a href="{{ $member->linkedin_url }}" target="_blank" rel="noopener"
                                                 aria-label="{{ __('about.linkedin_aria', ['name' => $member->name]) }}"
                                                 class="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-400 transition-colors duration-200 hover:border-equator-dark hover:bg-equator-dark hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-equator-dark/30">
-                                                <i class="bi bi-linkedin text-[0.65rem]"></i>
+                                                <x-social-icon name="linkedin" class="h-2.5 w-2.5" />
                                             </a>
                                         @endif
                                         @if ($member->email)
                                             <a href="mailto:{{ $member->email }}"
                                                 aria-label="{{ __('about.email_aria', ['name' => $member->name]) }}"
                                                 class="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-400 transition-colors duration-200 hover:border-equator-dark hover:bg-equator-dark hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-equator-dark/30">
-                                                <i class="bi bi-envelope text-[0.65rem]"></i>
+                                                <x-icon name="mail" class="h-2.5 w-2.5" />
                                             </a>
                                         @endif
                                     </div>
@@ -765,13 +765,13 @@
                                                 @if ($cred->verification_url)
                                                     <a href="{{ $cred->verification_url }}" target="_blank" rel="noopener"
                                                         class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-equator-dark transition hover:border-equator-dark">
-                                                        <i class="bi bi-patch-check"></i>{{ __('credentials.verify') }}</a>
+                                                        <x-icon name="badge-check" class="h-4 w-4" />{{ __('credentials.verify') }}</a>
                                                 @endif
                                                 @if ($cred->attachment)
                                                     <a href="{{ asset('storage/' . $cred->attachment) }}" target="_blank"
                                                         rel="noopener"
                                                         class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-equator-dark transition hover:border-equator-dark">
-                                                        <i class="bi bi-download"></i>{{ __('credentials.download') }}</a>
+                                                        <x-icon name="download" class="h-4 w-4" />{{ __('credentials.download') }}</a>
                                                 @endif
                                             </div>
                                         </div>
@@ -787,7 +787,7 @@
                                                 <div class="grid gap-2 sm:grid-cols-2">
                                                     @foreach ($cred->items as $it)
                                                         <div class="flex items-start gap-2 text-sm text-slate-600">
-                                                            <i class="bi bi-check-circle-fill mt-0.5 shrink-0 text-equator-bright"></i>
+                                                            <x-icon name="check-circle" class="h-4 w-4 mt-0.5 shrink-0 text-equator-bright" />
                                                             <span>{{ $it->title }}</span>
                                                         </div>
                                                     @endforeach
@@ -849,8 +849,7 @@
                             <span
                                 class="inline-flex items-center gap-3 rounded-xl bg-white px-8 py-4 text-base font-semibold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.3)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:shadow-[0_20px_48px_-12px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.2)]">
                                 {{ __('common.contact_team') }}
-                                <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"
-                                    aria-hidden="true"></i>
+                                <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                             </span>
                         </a>
                     </div>
@@ -881,7 +880,7 @@
                             <div class="relative flex items-start justify-between">
                                 <div
                                     class="flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.18] bg-white/[0.1] text-white/60 transition-all duration-500 group-hover:border-white/[0.32] group-hover:bg-white/[0.16] group-hover:text-white">
-                                    <i class="bi bi-file-earmark-text text-xl" aria-hidden="true"></i>
+                                    <x-icon name="file-text" class="h-5 w-5" />
                                 </div>
                                 <div
                                     class="flex items-center gap-1.5 rounded-full border border-white/[0.18] bg-white/[0.08] px-3 py-1 transition-all duration-300 group-hover:border-equator-orange/40 group-hover:bg-equator-orange/[0.12]">
@@ -921,8 +920,7 @@
                                 </div>
                                 <div
                                     class="flex items-center gap-2 text-[0.8125rem] font-medium text-white/50 transition-all duration-300 group-hover:text-white/90">
-                                    <i class="bi bi-download transition-transform duration-300 group-hover:translate-y-0.5"
-                                        aria-hidden="true"></i>
+                                    <x-icon name="download" class="h-4 w-4 transition-transform duration-300 group-hover:translate-y-0.5" />
                                     <span>{{ __('about.profile_download') }}</span>
                                 </div>
                             </div>

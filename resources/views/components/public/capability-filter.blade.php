@@ -57,14 +57,14 @@
                     'border-equator-dark bg-equator-dark text-white' => (bool) $active,
                     'border-slate-200 bg-slate-50 text-equator-text hover:bg-slate-100' => ! $active,
                 ])>
-                <i class="bi bi-grid-1x2 text-xs {{ $active ? 'text-equator-orange' : 'text-slate-400' }}"></i>
+                <x-icon name="layout-grid" class="h-3 w-3 {{ $active ? 'text-equator-orange' : 'text-slate-400' }}" />
                 <span class="max-w-[11rem] truncate">{{ $active?->name ?? __('projects.capability_trigger') }}</span>
-                <i class="bi bi-chevron-down text-[0.6rem] transition-transform" :class="open && 'rotate-180'"></i>
+                <x-icon name="chevron-down" class="h-2.5 w-2.5 transition-transform" ::class="open && 'rotate-180'" />
             </button>
             @if ($active)
                 <a href="{{ $clearHref }}" aria-label="{{ __('projects.capability_clear_aria') }}"
                     class="inline-flex items-center rounded-r-lg border border-l-0 border-equator-dark bg-equator-dark px-2.5 text-white/70 transition-colors hover:text-white">
-                    <i class="bi bi-x-lg text-xs"></i>
+                    <x-icon name="x" class="h-3 w-3" />
                 </a>
             @endif
         </div>
@@ -91,13 +91,13 @@
                     <p class="mt-1 text-sm text-slate-500">{{ __('projects.capability_panel_subtitle') }}</p>
                 </div>
                 <button type="button" @click="close()" class="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 sm:hidden">
-                    <i class="bi bi-x-lg text-sm"></i>
+                    <x-icon name="x" class="h-3.5 w-3.5" />
                 </button>
             </div>
 
             {{-- search --}}
             <div class="relative mb-4 shrink-0">
-                <i class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                <x-icon name="search" class="h-3 w-3 pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input x-ref="search" x-model="q" type="text" placeholder="{{ __('projects.capability_search_placeholder') }}"
                     @keydown.enter.prevent
                     class="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-sm text-equator-text placeholder-slate-400 focus:border-equator-dark focus:bg-white focus:outline-none focus:ring-2 focus:ring-equator-dark/15">
@@ -130,7 +130,7 @@
                                     class="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-slate-50"
                                     :class="svc.active ? 'font-semibold text-equator-dark' : 'text-slate-600'">
                                     <span x-text="svc.name"></span>
-                                    <i class="bi text-equator-bright" :class="svc.active ? 'bi-check2' : 'bi-arrow-right text-slate-300'"></i>
+                                    <span x-show="svc.active"><x-icon name="check" class="h-4 w-4 text-equator-bright" /></span><span x-show="!svc.active"><x-icon name="arrow-right" class="h-4 w-4 text-slate-300" /></span>
                                 </a>
                             </template>
                         </div>
@@ -178,7 +178,7 @@
                             </span>
                             <span class="flex items-center gap-2 text-slate-300">
                                 <span class="text-[0.65rem] font-bold" x-text="g.count"></span>
-                                <i class="bi bi-chevron-right text-xs"></i>
+                                <x-icon name="chevron-right" class="h-3 w-3" />
                             </span>
                         </button>
                     </template>
@@ -188,14 +188,14 @@
                 <div x-show="!searching && mobileView === 'list'">
                     <button type="button" @click="mobileView = 'menu'"
                         class="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-equator-dark">
-                        <i class="bi bi-chevron-left text-[0.65rem]"></i> <span x-text="current.label"></span>
+                        <x-icon name="chevron-left" class="h-2.5 w-2.5" /> <span x-text="current.label"></span>
                     </button>
                     <template x-for="svc in current.services" :key="svc.href">
                         <a :href="svc.href"
                             class="flex items-center justify-between rounded-lg px-3 py-3 text-sm transition-colors hover:bg-slate-50"
                             :class="svc.active ? 'font-semibold text-equator-dark' : 'text-slate-600'">
                             <span x-text="svc.name"></span>
-                            <i class="bi text-equator-bright" :class="svc.active ? 'bi-check2' : 'bi-arrow-right text-slate-300'"></i>
+                            <span x-show="svc.active"><x-icon name="check" class="h-4 w-4 text-equator-bright" /></span><span x-show="!svc.active"><x-icon name="arrow-right" class="h-4 w-4 text-slate-300" /></span>
                         </a>
                     </template>
                 </div>
@@ -205,7 +205,7 @@
             @if ($active)
                 <div class="mt-3 shrink-0 border-t border-slate-100 pt-3">
                     <a href="{{ $clearHref }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-equator-dark">
-                        <i class="bi bi-x-lg text-xs"></i> {{ __('projects.capability_clear') }}
+                        <x-icon name="x" class="h-3 w-3" /> {{ __('projects.capability_clear') }}
                     </a>
                 </div>
             @endif

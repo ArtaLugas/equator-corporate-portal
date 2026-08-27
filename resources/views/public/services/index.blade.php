@@ -42,7 +42,7 @@
                         <input type="hidden" name="category" value="{{ $activeSlug }}">
                     @endif
                     <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
-                        <i class="bi bi-search text-sm"></i>
+                        <x-icon name="search" class="h-3.5 w-3.5" />
                     </div>
                     <input type="search" name="search" value="{{ $searchTerm }}"
                            id="service-search-input"
@@ -55,7 +55,7 @@
                             <a href="{{ route('services.index', $activeSlug ? ['category' => $activeSlug] : []) }}"
                                class="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                                aria-label="{{ __('services.clear_search') }}">
-                                <i class="bi bi-x-lg text-xs"></i>
+                                <x-icon name="x" class="h-3 w-3" />
                             </a>
                         @endif
                         <button type="submit"
@@ -189,7 +189,7 @@
 
                                     <span class="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-white/80 transition-colors group-hover:text-white">
                                         {{ __('services.explore_service') }}
-                                        <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                                        <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                                     </span>
                                 </div>
                             </a>
@@ -204,7 +204,7 @@
             @if ($services->isEmpty())
                 <div class="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 py-24 text-center">
                     <div class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-300">
-                        <i class="bi bi-search text-xl"></i>
+                        <x-icon name="search" class="h-5 w-5" />
                     </div>
                     <h3 class="font-heading text-lg font-semibold text-equator-dark">{{ __('services.empty_title') }}</h3>
                     <p class="mt-1.5 max-w-sm text-sm text-slate-500">
@@ -250,7 +250,7 @@
                                          class="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105">
                                 @else
                                     <div class="flex h-full w-full items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/25">
-                                        <i class="bi bi-gear-wide-connected text-3xl"></i>
+                                        <x-icon name="settings" class="h-[1.875rem] w-[1.875rem]" />
                                     </div>
                                 @endif
                             </div>
@@ -270,7 +270,7 @@
                             <div class="mt-5 flex items-center gap-3 pt-1">
                                 <span class="text-xs font-semibold text-slate-400 transition-colors group-hover:text-equator-dark">{{ __('common.read_more') }}</span>
                                 <span class="h-px flex-1 bg-slate-200"></span>
-                                <i class="bi bi-arrow-right text-sm text-slate-400 transition-all duration-300 group-hover:translate-x-1 group-hover:text-equator-bright"></i>
+                                <x-icon name="arrow-right" class="h-3.5 w-3.5 text-slate-400 transition-all duration-300 group-hover:translate-x-1 group-hover:text-equator-bright" />
                             </div>
                         </a>
                     @endforeach
@@ -367,10 +367,11 @@
                             <span class="text-[0.6rem] font-bold uppercase tracking-[0.16em] text-slate-400">${escapeHtml(it.category || T_SERVICE)}</span>
                             <span class="mt-1.5 font-heading text-sm font-semibold leading-snug text-equator-dark line-clamp-2 group-hover:text-equator-bright">${escapeHtml(it.name)}</span>
                             <span class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 group-hover:text-equator-dark">
-                                ${escapeHtml(T_VIEW)} <i class="bi bi-arrow-right transition-transform group-hover:translate-x-1"></i>
+                                ${escapeHtml(T_VIEW)} <x-icon name="arrow-right" class="h-4 w-4 transition-transform group-hover:translate-x-1" />
                             </span>
                         </a>`).join('');
                     wrap.classList.remove('hidden');
+
                 }
             } catch (e) { /* ignore malformed storage */ }
         });

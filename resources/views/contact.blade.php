@@ -183,7 +183,7 @@
                                         title="{{ $social->brand_label }}" aria-label="{{ $social->brand_label }}"
                                         data-brand-color="{{ $social->brand_color }}"
                                         class="social-brand-btn flex h-10 w-10 items-center justify-center border border-slate-200 text-slate-500 transition-all duration-300 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-equator-dark/40 focus-visible:ring-offset-2">
-                                        <i class="bi bi-{{ $social->icon_class ?: 'link-45deg' }} text-base"></i>
+                                        <x-social-icon :name="$social->icon_class" class="h-4 w-4" />
                                     </a>
                                 @endforeach
                             </div>

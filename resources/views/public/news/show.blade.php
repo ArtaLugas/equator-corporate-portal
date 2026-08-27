@@ -114,7 +114,7 @@
                     @if ($article->is_featured)
                         <span
                             class="inline-flex items-center gap-1.5 rounded-full border border-equator-orange/40 bg-equator-orange/10 px-3 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-equator-orange">
-                            <i class="bi bi-star-fill text-[0.55rem]"></i> {{ __('news.featured') }}
+                            <x-icon name="star" class="h-2 w-2" /> {{ __('news.featured') }}
                         </span>
                     @endif
                 </div>
@@ -126,13 +126,10 @@
 
                 <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/65">
                     @if ($article->published_at)
-                        <span class="inline-flex items-center gap-2"><i
-                                class="bi bi-calendar3 text-white/40"></i>{{ $article->published_at->format('d M Y') }}</span>
+                        <span class="inline-flex items-center gap-2"><x-icon name="calendar" class="h-4 w-4 text-white/40" />{{ $article->published_at->format('d M Y') }}</span>
                     @endif
-                    <span class="inline-flex items-center gap-2"><i
-                            class="bi bi-clock text-white/40"></i>{{ __('news.min_read', ['count' => $readMinutes]) }}</span>
-                    <span class="inline-flex items-center gap-2"><i
-                            class="bi bi-eye text-white/40"></i>{{ __('news.views', ['count' => number_format($views)]) }}</span>
+                    <span class="inline-flex items-center gap-2"><x-icon name="clock" class="h-4 w-4 text-white/40" />{{ __('news.min_read', ['count' => $readMinutes]) }}</span>
+                    <span class="inline-flex items-center gap-2"><x-icon name="eye" class="h-4 w-4 text-white/40" />{{ __('news.views', ['count' => number_format($views)]) }}</span>
                 </div>
             </div>
         </div>
@@ -172,7 +169,7 @@
                     <div class="mt-10">
                         <a href="{{ route('news.index') }}"
                             class="inline-flex items-center gap-2 text-sm font-bold text-equator-dark transition-colors hover:text-equator-bright">
-                            <i class="bi bi-arrow-left"></i> {{ __('news.back_to_news') }}
+                            <x-icon name="arrow-left" class="h-4 w-4" /> {{ __('news.back_to_news') }}
                         </a>
                     </div>
                 </article>
@@ -197,7 +194,7 @@
                                                     class="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">
                                                     <span
                                                         class="absolute inset-0 flex items-center justify-center text-equator-dark/20">
-                                                        <i class="bi bi-newspaper text-lg"></i>
+                                                        <x-icon name="newspaper" class="h-[1.125rem] w-[1.125rem]" />
                                                     </span>
                                                     @if ($r->image)
                                                         <img src="{{ asset('storage/' . $r->image) }}"

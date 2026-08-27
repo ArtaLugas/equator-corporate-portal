@@ -192,10 +192,10 @@
                     </div>
                 </div>
 
-                <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
                 <script>
                     (function() {
-                        if (typeof qrcode !== 'function') return; // manual key remains available
+                        // Bundled by resources/js/admin.js; the manual key covers the rest.
+                        if (typeof qrcode !== 'function') return;
                         var qr = qrcode(0, 'M');
                         qr.addData(@json($twoFactor['uri']));
                         qr.make();

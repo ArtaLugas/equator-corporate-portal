@@ -42,8 +42,7 @@
                         class="group inline-flex items-center gap-3 text-sm font-medium text-white/70 transition-all duration-300 hover:text-white">
                         <span class="h-px w-8 bg-equator-orange transition-all duration-300 group-hover:w-14"></span>
                         <span>{{ __('footer.start_conversation') }}</span>
-                        <i class="bi bi-arrow-right text-xs transition-transform duration-300 group-hover:translate-x-1"
-                            aria-hidden="true"></i>
+                        <x-icon name="arrow-right" class="h-3 w-3 transition-transform duration-300 group-hover:translate-x-1" />
                     </a>
                 </div>
             </div>
@@ -73,7 +72,7 @@
                                 class="social-brand-btn flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 text-white/80 transition-all duration-200"
                                 data-brand-color="{{ $social->brand_color }}" aria-label="{{ $social->brand_label }}"
                                 title="{{ $social->brand_label }}">
-                                <i class="bi bi-{{ $social->icon_class ?: 'link-45deg' }} text-sm"></i>
+                                <x-social-icon :name="$social->icon_class" class="h-3.5 w-3.5" />
                             </a>
                         @endforeach
                     </div>
@@ -184,7 +183,7 @@
                         <a href="{{ route('contact') }}"
                             class="inline-flex items-center gap-1.5 text-[0.72rem] font-semibold text-equator-orange/80 transition-colors duration-200 hover:text-equator-orange">
                             {{ __('footer.all_offices', ['count' => $offices->count()]) }}
-                            <i class="bi bi-arrow-right text-[0.6rem]" aria-hidden="true"></i>
+                            <x-icon name="arrow-right" class="h-2.5 w-2.5" />
                         </a>
                     @endif
                 </div>
