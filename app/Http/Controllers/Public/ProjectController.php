@@ -58,14 +58,7 @@ class ProjectController extends Controller
                 'services', fn ($s) => $s->where('services.id', $activeService->id)
             ))
             ->when($request->filled('search'), function ($q) use ($request) {
-                $term = trim($request->search);
-                $q->where(function ($w) use ($term) {
-                    foreach (array_keys(config('locales.supported', [])) as $locale) {
-                        $w->orWhere("name_{$locale}", 'like', "%{$term}%");
-                    }
-                    $w->orWhere('client_name', 'like', "%{$term}%")
-                        ->orWhere('location', 'like', "%{$term}%");
-                });
+                $q->searchTranslatable(trim($request->search), ['name'], ['client_name', 'location']);
             })
             ->orderByDesc('is_featured')
             ->latest('start_date')->latest()
