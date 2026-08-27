@@ -6,11 +6,8 @@ use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\HeroBannerRequest;
 use App\Models\HeroBanner;
-use App\Services\ImageService;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class HeroBannerController extends Controller implements HasMiddleware
@@ -22,50 +19,20 @@ class HeroBannerController extends Controller implements HasMiddleware
         return static::moduleMiddleware('hero-banner');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
-
-    private const PAGINATION = 10;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = HeroBanner::query();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("title_{$locale}", 'like', "%{$search}%")
-                        ->orWhere("subtitle_{$locale}", 'like', "%{$search}%")
-                        ->orWhere("button_text_{$locale}", 'like', "%{$search}%");
-                }
-            });
+            $query->searchTranslatable($search, ['title', 'subtitle', 'button_text']);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -74,51 +41,18 @@ class HeroBannerController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $title = 'title_'.config('locales.default');
 
-        switch ($request->sort) {
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'title_asc' => $query->orderBy($title),
+            'title_desc' => $query->orderByDesc($title),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'title_asc':
-
-                $query->orderBy('title_'.config('locales.default'));
-
-                break;
-
-            case 'title_desc':
-
-                $query->orderByDesc('title_'.config('locales.default'));
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $banners = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
@@ -129,47 +63,25 @@ class HeroBannerController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.hero-banners.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(HeroBannerRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $imagePath = null;
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Image
             if ($request->hasFile('image')) {
 
                 $imagePath = $this->uploadImage(
@@ -184,20 +96,10 @@ class HeroBannerController extends Controller implements HasMiddleware
                 $validated['image'] = $imagePath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Banner
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Banner
             $banner = HeroBanner::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Hero Banner',
@@ -205,8 +107,6 @@ class HeroBannerController extends Controller implements HasMiddleware
                 'Created hero banner: '.
                 ($banner->title ?? 'Untitled Banner')
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.hero-banners.index')
@@ -217,14 +117,7 @@ class HeroBannerController extends Controller implements HasMiddleware
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($imagePath) {
 
                 Storage::disk('public')
@@ -242,12 +135,7 @@ class HeroBannerController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(HeroBanner $heroBanner)
     {
         return view(
@@ -258,12 +146,7 @@ class HeroBannerController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(HeroBanner $heroBanner)
     {
         return view(
@@ -274,12 +157,7 @@ class HeroBannerController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         HeroBannerRequest $request,
         HeroBanner $heroBanner
@@ -287,12 +165,7 @@ class HeroBannerController extends Controller implements HasMiddleware
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $oldImage = $heroBanner->image;
@@ -301,14 +174,7 @@ class HeroBannerController extends Controller implements HasMiddleware
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Image
             if ($request->hasFile('image')) {
 
                 $newImage = $this->uploadImage(
@@ -323,45 +189,23 @@ class HeroBannerController extends Controller implements HasMiddleware
                 $validated['image'] = $newImage;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Image
             if (! $request->hasFile('image') && $request->boolean('remove_image')) {
 
                 $validated['image'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Banner
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Banner
             $heroBanner->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Image
             if ($newImage && $oldImage) {
 
                 Storage::disk('public')
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Image
             if (
                 $request->boolean('remove_image')
                 && $oldImage
@@ -371,12 +215,7 @@ class HeroBannerController extends Controller implements HasMiddleware
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Hero Banner',
@@ -394,14 +233,7 @@ class HeroBannerController extends Controller implements HasMiddleware
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($newImage) {
 
                 Storage::disk('public')
@@ -419,45 +251,22 @@ class HeroBannerController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(HeroBanner $heroBanner)
     {
         try {
 
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Image
             if ($heroBanner->image) {
 
                 Storage::disk('public')
                     ->delete($heroBanner->image);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Record
-            |--------------------------------------------------------------------------
-            */
+            // Delete Record
+            $heroBanner->delete();
 
-            DB::transaction(function () use ($heroBanner) {
-
-                $heroBanner->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Hero Banner',
@@ -484,20 +293,5 @@ class HeroBannerController extends Controller implements HasMiddleware
                 friendly_error($e)
             );
         }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        return app(ImageService::class)->store($image, $folder, $name);
     }
 }

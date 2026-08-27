@@ -18,25 +18,17 @@ class OfficeLocationController extends Controller implements HasMiddleware
         return static::moduleMiddleware('office-location');
     }
 
-    private const PAGINATION = 15;
-
     public function index(Request $request)
     {
         $query = OfficeLocation::query()
             ->search($request->search)
             ->status($request->status);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'name':
-                $query->orderBy('name_'.config('locales.default'));
-                break;
-            default:
-                $query->ordered();
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'name' => $query->orderBy('name_'.config('locales.default')),
+            default => $query->ordered(),
+        };
 
         $locations = $query->paginate(self::PAGINATION)->withQueryString();
 

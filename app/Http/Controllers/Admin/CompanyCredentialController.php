@@ -4,21 +4,35 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Concerns\GeneratesUniqueSlug;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CompanyCredentialRequest;
 use App\Models\CompanyCredential;
-use App\Services\ImageService;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CompanyCredentialController extends Controller implements HasMiddleware
 {
     use AuthorizesModuleActions;
     use GeneratesUniqueSlug;
+    use ManagesTrash {
+        forceDelete as private trashForceDelete;
+    }
+
+    protected static string $trashModel = CompanyCredential::class;
+
+    protected static string $trashModule = 'Company Credential';
+
+    protected static string $trashNoun = 'credential';
+
+    protected static string $trashView = 'admin.company-credentials.trash';
+
+    protected static string $trashCollection = 'credentials';
 
     /**
      * Gate each resource action behind its "company-credential.{ability}"
@@ -31,17 +45,9 @@ class CompanyCredentialController extends Controller implements HasMiddleware
         return static::moduleMiddleware('company-credential');
     }
 
-    private const PAGINATION = 10;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    // INDEX
     public function index(Request $request)
     {
-        $this->authorize('viewAny', CompanyCredential::class);
-
         $query = CompanyCredential::query()
             ->search($request->search)
             ->category($request->category)
@@ -66,22 +72,14 @@ class CompanyCredentialController extends Controller implements HasMiddleware
 
     public function create()
     {
-        $this->authorize('create', CompanyCredential::class);
-
         $categories = array_keys(config('credentials.categories', []));
 
         return view('admin.company-credentials.create', compact('categories'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
+    // STORE
     public function store(CompanyCredentialRequest $request)
     {
-        $this->authorize('create', CompanyCredential::class);
-
         $validated = $request->validated();
         $default = config('locales.default');
         $defaultTitle = $validated["title_{$default}"];
@@ -123,8 +121,6 @@ class CompanyCredentialController extends Controller implements HasMiddleware
 
     public function show(CompanyCredential $companyCredential)
     {
-        $this->authorize('view', $companyCredential);
-
         $companyCredential->load('items');
 
         return view('admin.company-credentials.show', ['credential' => $companyCredential]);
@@ -132,23 +128,15 @@ class CompanyCredentialController extends Controller implements HasMiddleware
 
     public function edit(CompanyCredential $companyCredential)
     {
-        $this->authorize('update', $companyCredential);
-
         $companyCredential->load('items');
         $categories = array_keys(config('credentials.categories', []));
 
         return view('admin.company-credentials.edit', ['credential' => $companyCredential, 'categories' => $categories]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
+    // UPDATE
     public function update(CompanyCredentialRequest $request, CompanyCredential $companyCredential)
     {
-        $this->authorize('update', $companyCredential);
-
         $validated = $request->validated();
         $default = config('locales.default');
         $defaultTitle = $validated["title_{$default}"];
@@ -216,105 +204,27 @@ class CompanyCredentialController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY / TRASH / RESTORE / FORCE DELETE / BULK
-    |--------------------------------------------------------------------------
-    */
+    // DESTROY (trash, bulk trash + restore live in ManagesTrash)
     public function destroy(CompanyCredential $companyCredential)
     {
-        $this->authorize('delete', $companyCredential);
-
-        try {
-            DB::transaction(fn () => $companyCredential->delete());
-            activity_log('Company Credential', 'Moved credential to trash: '.$companyCredential->title);
-
-            return back()->with('success', 'Credential moved to trash.');
-        } catch (\Throwable $e) {
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
+        return $this->moveToTrash($companyCredential);
     }
 
-    public function trash()
+    /** Credential items cascade via FK; the stored files do not. */
+    protected function trashedFiles(Model $record): array
     {
-        $this->authorize('viewTrash', CompanyCredential::class);
-
-        $credentials = CompanyCredential::onlyTrashed()->latest('deleted_at')->paginate(self::PAGINATION);
-
-        return view('admin.company-credentials.trash', compact('credentials'));
+        return [$record->image, $record->attachment];
     }
 
-    public function restore(int $id)
-    {
-        $this->authorize('restore', CompanyCredential::class);
-
-        try {
-            $credential = DB::transaction(function () use ($id) {
-                $c = CompanyCredential::onlyTrashed()->findOrFail($id);
-                $c->restore();
-
-                return $c;
-            });
-            activity_log('Company Credential', 'Restored credential: '.$credential->title);
-
-            return back()->with('success', 'Credential restored successfully.');
-        } catch (\Throwable $e) {
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
-    }
-
-    public function forceDelete(int $id)
+    // FORCE DELETE — permanent removal stays super-admin-only.
+    public function forceDelete(int $id): RedirectResponse
     {
         $this->authorize('forceDelete', CompanyCredential::class);
 
-        $files = [];
-
-        try {
-            $credential = DB::transaction(function () use ($id, &$files) {
-                $c = CompanyCredential::onlyTrashed()->findOrFail($id);
-                $files = [$c->image, $c->attachment];
-                $c->forceDelete(); // items cascade via FK
-
-                return $c;
-            });
-
-            $this->deleteFiles($files);
-            activity_log('Company Credential', 'Permanently deleted credential: '.$credential->title);
-
-            return back()->with('success', 'Credential permanently deleted.');
-        } catch (\Throwable $e) {
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
+        return $this->trashForceDelete($id);
     }
 
-    public function bulkDestroy(Request $request)
-    {
-        $this->authorize('delete', CompanyCredential::class);
-
-        $ids = array_map('intval', (array) $request->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = CompanyCredential::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Company Credential', "Bulk moved {$count} credential(s) to trash.");
-
-        return back()->with('success', "{$count} credential(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
+    // Helpers
     private function syncItems(CompanyCredential $credential, array $items, array $deletedIds = []): void
     {
         if ($deletedIds) {
@@ -342,24 +252,10 @@ class CompanyCredentialController extends Controller implements HasMiddleware
         }
     }
 
-    private function uploadImage(UploadedFile $image, string $folder, string $name): string
-    {
-        return app(ImageService::class)->store($image, $folder, $name);
-    }
-
     private function storeAttachment(UploadedFile $file): string
     {
         $filename = time().'-'.Str::random(6).'.'.$file->getClientOriginalExtension();
 
         return $file->storeAs('credentials/attachments', $filename, 'public');
-    }
-
-    private function deleteFiles(array $paths): void
-    {
-        $paths = array_filter($paths);
-
-        if (! empty($paths)) {
-            Storage::disk('public')->delete($paths);
-        }
     }
 }

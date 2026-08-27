@@ -18,43 +18,25 @@ class SocialLinkController extends Controller implements HasMiddleware
         return static::moduleMiddleware('social-link');
     }
 
-    private const PAGINATION = 15;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = SocialLink::query()
             ->search($request->search)
             ->status($request->status);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'platform':
-                $query->orderBy('platform');
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'platform' => $query->orderBy('platform'),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $socialLinks = $query->paginate(self::PAGINATION)->withQueryString();
 
         return view('admin.social-links.index', compact('socialLinks'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE / STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE / STORE
     public function create()
     {
         return view('admin.social-links.create');
@@ -81,12 +63,7 @@ class SocialLinkController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT / UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT / UPDATE
     public function edit(SocialLink $socialLink)
     {
         return view('admin.social-links.edit', compact('socialLink'));
@@ -113,12 +90,7 @@ class SocialLinkController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(SocialLink $socialLink)
     {
         try {
@@ -135,12 +107,7 @@ class SocialLinkController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Validate
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Validate
     private function validateData(Request $request): array
     {
         return $request->validate([

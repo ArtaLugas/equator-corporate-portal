@@ -15,20 +15,13 @@ use Spatie\Permission\Models\Role;
 
 class AdminController extends Controller
 {
-    private const PAGINATION = 15;
-
     /** Role names assignable to an admin, for the create/edit dropdowns. */
     private function assignableRoles(): array
     {
         return Role::where('guard_name', Rbac::GUARD)->orderBy('name')->pluck('name')->all();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $this->authorize('viewAny', Admin::class);
@@ -56,12 +49,7 @@ class AdminController extends Controller
         return view('admin.admins.index', compact('admins'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE / STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE / STORE
     public function create()
     {
         $this->authorize('create', Admin::class);
@@ -86,12 +74,7 @@ class AdminController extends Controller
             ->with('success', 'Admin account created successfully.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT / UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT / UPDATE
     public function edit(Admin $admin)
     {
         $this->authorize('update', $admin);
@@ -151,12 +134,7 @@ class AdminController extends Controller
             ->with('success', 'Admin account updated successfully.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(Admin $admin)
     {
         $this->authorize('delete', $admin);
@@ -179,12 +157,7 @@ class AdminController extends Controller
         return back()->with('success', 'Admin account deleted.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    // Helpers
     private function isLastSuperAdmin(Admin $admin): bool
     {
         return $admin->role === 'super_admin'

@@ -18,8 +18,6 @@ class KeyMetricController extends Controller implements HasMiddleware
         return static::moduleMiddleware('key-metric');
     }
 
-    private const PAGINATION = 15;
-
     public function index(Request $request)
     {
         $query = KeyMetric::query()->search($request->search);
@@ -32,14 +30,10 @@ class KeyMetricController extends Controller implements HasMiddleware
             $query->where('is_featured', $request->featured === '1');
         }
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $metrics = $query->paginate(self::PAGINATION)->withQueryString();
 

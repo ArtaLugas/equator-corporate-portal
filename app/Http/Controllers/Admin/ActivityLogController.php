@@ -10,8 +10,6 @@ use Illuminate\Support\Facades\Gate;
 
 class ActivityLogController extends Controller
 {
-    private const PAGINATION = 25;
-
     /**
      * Audit log viewer — Super Admin only.
      */

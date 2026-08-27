@@ -7,11 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AboutContentRequest;
 use App\Models\AboutContent;
 use App\Models\AboutSection;
-use App\Services\ImageService;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class AboutContentController extends Controller implements HasMiddleware
@@ -23,53 +20,23 @@ class AboutContentController extends Controller implements HasMiddleware
         return static::moduleMiddleware('about-content');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
-
-    private const PAGINATION = 10;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = AboutContent::query()
             ->with('section');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("title_{$locale}", 'like', "%{$search}%")
-                        ->orWhere("content_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('status', 'like', "%{$search}%")
-                    ->orWhereHas('section', fn ($s) => $s->where('name_'.config('locales.default'), 'like', "%{$search}%"));
-            });
+            $query->where(fn ($q) => $q
+                ->searchTranslatable($search, ['title', 'content'], ['status'])
+                ->orWhereHas('section', fn ($s) => $s->where('name_'.config('locales.default'), 'like', "%{$search}%")));
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Section Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Section Filter
         if ($request->filled('section')) {
 
             $query->where(
@@ -78,12 +45,7 @@ class AboutContentController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -92,44 +54,16 @@ class AboutContentController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $title = 'title_'.config('locales.default');
 
-        switch ($request->sort) {
-
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'title_asc':
-
-                $query->orderBy('title_'.config('locales.default'));
-
-                break;
-
-            case 'title_desc':
-
-                $query->orderByDesc('title_'.config('locales.default'));
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'title_asc' => $query->orderBy($title),
+            'title_desc' => $query->orderByDesc($title),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
         $contents = $query
             ->paginate(self::PAGINATION)
@@ -149,12 +83,7 @@ class AboutContentController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         $sections = AboutSection::where(
@@ -168,12 +97,7 @@ class AboutContentController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(AboutContentRequest $request)
     {
         $validated = $request->validated();
@@ -184,14 +108,7 @@ class AboutContentController extends Controller implements HasMiddleware
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Image
             if ($request->hasFile('image')) {
 
                 $imagePath = $this->uploadImage(
@@ -206,20 +123,10 @@ class AboutContentController extends Controller implements HasMiddleware
                 $validated['image'] = $imagePath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Content
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Content
             $content = AboutContent::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'About Content',
@@ -227,8 +134,6 @@ class AboutContentController extends Controller implements HasMiddleware
                 'Created about content: '.
                 ($content->title ?? 'Untitled')
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.about-contents.index')
@@ -238,8 +143,6 @@ class AboutContentController extends Controller implements HasMiddleware
                 );
 
         } catch (\Throwable $e) {
-
-            DB::rollBack();
 
             if ($imagePath) {
 
@@ -258,12 +161,7 @@ class AboutContentController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(AboutContent $aboutContent)
     {
         $aboutContent->load('section');
@@ -276,12 +174,7 @@ class AboutContentController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(AboutContent $aboutContent)
     {
         $sections = AboutSection::where(
@@ -298,12 +191,7 @@ class AboutContentController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         AboutContentRequest $request,
         AboutContent $aboutContent
@@ -319,14 +207,7 @@ class AboutContentController extends Controller implements HasMiddleware
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Image
             if ($request->hasFile('image')) {
 
                 $newImage = $this->uploadImage(
@@ -341,33 +222,16 @@ class AboutContentController extends Controller implements HasMiddleware
                 $validated['image'] = $newImage;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Image
             if (! $request->hasFile('image') && $request->boolean('remove_image')) {
 
                 $validated['image'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Content
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Content
             $aboutContent->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Image
             if ($newImage && $oldImage) {
 
                 Storage::disk('public')
@@ -383,12 +247,7 @@ class AboutContentController extends Controller implements HasMiddleware
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'About Content',
@@ -405,8 +264,6 @@ class AboutContentController extends Controller implements HasMiddleware
                 );
 
         } catch (\Throwable $e) {
-
-            DB::rollBack();
 
             if ($newImage) {
 
@@ -425,12 +282,7 @@ class AboutContentController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(AboutContent $aboutContent)
     {
         try {
@@ -441,10 +293,7 @@ class AboutContentController extends Controller implements HasMiddleware
                     ->delete($aboutContent->image);
             }
 
-            DB::transaction(function () use ($aboutContent) {
-
-                $aboutContent->delete();
-            });
+            $aboutContent->delete();
 
             activity_log(
 
@@ -472,20 +321,5 @@ class AboutContentController extends Controller implements HasMiddleware
                 friendly_error($e)
             );
         }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        return app(ImageService::class)->store($image, $folder, $name);
     }
 }

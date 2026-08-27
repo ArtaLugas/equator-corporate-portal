@@ -5,19 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\TwoFactorAuthenticator;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
 {
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT (Account Settings page)
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT (Account Settings page)
     public function edit()
     {
         $admin = auth('admin')->user();
@@ -41,12 +34,7 @@ class AccountController extends Controller
         return view('admin.account.edit', compact('admin', 'twoFactor'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE PROFILE (name, email, avatar)
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE PROFILE (name, email, avatar)
     public function updateProfile(Request $request)
     {
         $admin = auth('admin')->user();
@@ -88,12 +76,7 @@ class AccountController extends Controller
         return back()->with('success', 'Profile updated successfully.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE PASSWORD
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE PASSWORD
     public function updatePassword(Request $request)
     {
         $admin = auth('admin')->user();
@@ -111,18 +94,5 @@ class AccountController extends Controller
         activity_log('Account', 'Changed own password');
 
         return back()->with('success', 'Password changed successfully.');
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(UploadedFile $image, string $folder): string
-    {
-        $filename = time().'-'.Str::random(6).'.'.$image->getClientOriginalExtension();
-
-        return $image->storeAs($folder, $filename, 'public');
     }
 }

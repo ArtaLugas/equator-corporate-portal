@@ -4,41 +4,52 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Concerns\GeneratesUniqueSlug;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ServiceRequest;
 use App\Models\Service;
 use App\Models\ServiceCategory;
-use App\Services\ImageService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ServiceController extends Controller implements HasMiddleware
 {
     use AuthorizesModuleActions;
     use GeneratesUniqueSlug;
+    use ManagesTrash;
+
+    protected static string $trashModel = Service::class;
+
+    protected static string $trashModule = 'Service';
+
+    protected static string $trashNoun = 'service';
+
+    protected static string $trashView = 'admin.services.trash';
+
+    protected static string $trashCollection = 'services';
 
     public static function middleware(): array
     {
         return static::moduleMiddleware('service');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    /** The trash list shows each service's category, trashed ones included. */
+    protected function trashQuery(): Builder
+    {
+        return Service::onlyTrashed()
+            ->with(['category' => fn ($q) => $q->withTrashed()])
+            ->latest('deleted_at');
+    }
 
-    private const PAGINATION = 10;
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->image];
+    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = Service::query()
@@ -47,46 +58,19 @@ class ServiceController extends Controller implements HasMiddleware
                 'category' => fn ($q) => $q->withTrashed(),
             ]);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Translatable name across every locale column, plus slug, status,
-                // and the (non-translatable) category name — a complete admin search.
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("name_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%")
-                    ->orWhereHas('category', function ($c) use ($search) {
-                        // Category name is translatable — search every locale column.
-                        // The locale ORs must be nested: starting the closure with a bare
-                        // orWhere() would OR against whereHas' own relation constraint,
-                        // making the EXISTS always true and disabling the whole search.
-                        $c->where(function ($cc) use ($search) {
-                            foreach (array_keys(config('locales.supported', [])) as $locale) {
-                                $cc->orWhere("name_{$locale}", 'like', "%{$search}%");
-                            }
-                        });
-                    });
-            });
+            // searchTranslatable() nests its own OR group, so the category
+            // constraint never leaks out of whereHas' EXISTS.
+            $query->where(fn ($q) => $q
+                ->searchTranslatable($search, ['name'], ['slug', 'status'])
+                ->orWhereHas('category', fn ($c) => $c->searchTranslatable($search, ['name'])));
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -95,12 +79,7 @@ class ServiceController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Category Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Category Filter
         if ($request->filled('category')) {
 
             $query->where(
@@ -109,12 +88,7 @@ class ServiceController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Featured Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Featured Filter
         if ($request->filled('featured')) {
 
             $query->where(
@@ -123,55 +97,22 @@ class ServiceController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $name = 'name_'.config('locales.default');
 
-        switch ($request->sort) {
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy($name),
+            'name_desc' => $query->orderByDesc($name),
+            default => $query->latest(),
+        };
 
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name_'.config('locales.default'));
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name_'.config('locales.default'));
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $services = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Categories
-        |--------------------------------------------------------------------------
-        */
-
+        // Categories
         $categories = ServiceCategory::query()
             ->where('status', 'active')
             ->orderBy('name_'.config('locales.default'))
@@ -186,12 +127,7 @@ class ServiceController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         $categories = ServiceCategory::query()
@@ -208,31 +144,16 @@ class ServiceController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(ServiceRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Boolean Normalize
-        |--------------------------------------------------------------------------
-        */
-
+        // Boolean Normalize
         $validated['is_featured'] =
             $request->boolean('is_featured');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Generate Slug (from the default-locale name)
-        |--------------------------------------------------------------------------
-        */
-
+        // Generate Slug (from the default-locale name)
         $defaultName = $validated['name_'.config('locales.default')];
 
         $validated['slug'] = $this->generateUniqueSlug(
@@ -244,14 +165,7 @@ class ServiceController extends Controller implements HasMiddleware
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Image
             if ($request->hasFile('image')) {
 
                 $imagePath = $this->uploadImage(
@@ -266,28 +180,16 @@ class ServiceController extends Controller implements HasMiddleware
                 $validated['image'] = $imagePath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Service
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Service
             $service = Service::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Service',
 
                 'Created service: '.$service->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.services.index')
@@ -298,14 +200,7 @@ class ServiceController extends Controller implements HasMiddleware
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($imagePath) {
 
                 Storage::disk('public')
@@ -323,12 +218,7 @@ class ServiceController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(Service $service)
     {
         $service->load([
@@ -341,12 +231,7 @@ class ServiceController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(Service $service)
     {
         $categories = ServiceCategory::query()
@@ -366,12 +251,7 @@ class ServiceController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         ServiceRequest $request,
         Service $service
@@ -379,21 +259,11 @@ class ServiceController extends Controller implements HasMiddleware
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Boolean Normalize
-        |--------------------------------------------------------------------------
-        */
-
+        // Boolean Normalize
         $validated['is_featured'] =
             $request->boolean('is_featured');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Preserve Slug (regenerate only when the default-locale name changes)
-        |--------------------------------------------------------------------------
-        */
-
+        // Preserve Slug (regenerate only when the default-locale name changes)
         $defaultLocale = config('locales.default');
 
         $defaultName = $validated['name_'.$defaultLocale];
@@ -422,14 +292,7 @@ class ServiceController extends Controller implements HasMiddleware
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Image
             if ($request->hasFile('image')) {
 
                 $newImage = $this->uploadImage(
@@ -444,45 +307,23 @@ class ServiceController extends Controller implements HasMiddleware
                 $validated['image'] = $newImage;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Image
             if (! $request->hasFile('image') && $request->boolean('remove_image')) {
 
                 $validated['image'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Service
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Service
             $service->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Image
             if ($newImage && $oldImage) {
 
                 Storage::disk('public')
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Image
             if (
                 $request->boolean('remove_image')
                 && $oldImage
@@ -492,12 +333,7 @@ class ServiceController extends Controller implements HasMiddleware
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Service',
@@ -514,14 +350,7 @@ class ServiceController extends Controller implements HasMiddleware
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($newImage) {
 
                 Storage::disk('public')
@@ -539,239 +368,9 @@ class ServiceController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
     public function destroy(Service $service)
     {
-        try {
-
-            DB::transaction(function () use ($service) {
-
-                $service->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service',
-
-                'Moved service to trash: '.$service->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service moved to trash.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | BULK DESTROY
-    |--------------------------------------------------------------------------
-    */
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = Service::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Service', "Bulk moved {$count} service(s) to trash.");
-
-        return back()->with('success', "{$count} service(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $services = Service::onlyTrashed()
-
-            ->with([
-                'category' => fn ($q) => $q->withTrashed(),
-            ])
-
-            ->latest()
-
-            ->paginate(self::PAGINATION);
-
-        return view(
-            'admin.services.trash',
-            compact('services')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $service = DB::transaction(function () use ($id) {
-
-                $service = Service::onlyTrashed()
-                    ->findOrFail($id);
-
-                $service->restore();
-
-                return $service;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service',
-
-                'Restored service: '.$service->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service restored successfully.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $imagePath = null;
-
-        try {
-
-            $service = DB::transaction(function () use (
-
-                $id,
-
-                &$imagePath
-
-            ) {
-
-                $service = Service::onlyTrashed()
-                    ->findOrFail($id);
-
-                $imagePath = $service->image;
-
-                $service->forceDelete();
-
-                return $service;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Image
-            |--------------------------------------------------------------------------
-            */
-
-            if ($imagePath) {
-
-                Storage::disk('public')
-                    ->delete($imagePath);
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service',
-
-                'Permanently deleted service: '.$service->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service permanently deleted.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        return app(ImageService::class)->store($image, $folder, $name);
+        return $this->moveToTrash($service);
     }
 }

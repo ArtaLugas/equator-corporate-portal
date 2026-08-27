@@ -13,12 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    /*
-    |--------------------------------------------------------------------------
-    | LOGIN PAGE
-    |--------------------------------------------------------------------------
-    */
-
+    // LOGIN PAGE
     public function login()
     {
         // Prevent logged-in admin accessing login page
@@ -29,12 +24,7 @@ class AuthController extends Controller
         return view('admin.auth.login');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | AUTHENTICATE
-    |--------------------------------------------------------------------------
-    */
-
+    // AUTHENTICATE
     public function authenticate(Request $request)
     {
         $rules = [
@@ -113,12 +103,7 @@ class AuthController extends Controller
             ->onlyInput('email');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | LOGOUT
-    |--------------------------------------------------------------------------
-    */
-
+    // LOGOUT
     public function logout(Request $request)
     {
         Auth::guard('admin')->logout();

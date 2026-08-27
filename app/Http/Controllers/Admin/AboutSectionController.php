@@ -8,7 +8,6 @@ use App\Http\Requests\Admin\AboutSectionRequest;
 use App\Models\AboutSection;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AboutSectionController extends Controller implements HasMiddleware
@@ -20,51 +19,20 @@ class AboutSectionController extends Controller implements HasMiddleware
         return static::moduleMiddleware('about-section');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
-
-    private const PAGINATION = 10;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = AboutSection::query();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("name_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable($search, ['name'], ['slug', 'status']);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -73,51 +41,18 @@ class AboutSectionController extends Controller implements HasMiddleware
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $name = 'name_'.config('locales.default');
 
-        switch ($request->sort) {
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy($name),
+            'name_desc' => $query->orderByDesc($name),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name_'.config('locales.default'));
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name_'.config('locales.default'));
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $sections = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
@@ -128,33 +63,18 @@ class AboutSectionController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.about-sections.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(AboutSectionRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Auto Slug Generator (from the default-locale name; internal identifier)
-        |--------------------------------------------------------------------------
-        */
-
+        // Auto Slug Generator (from the default-locale name; internal identifier)
         $baseSlug = Str::slug($validated['name_'.config('locales.default')]);
 
         $slug = $baseSlug;
@@ -173,32 +93,15 @@ class AboutSectionController extends Controller implements HasMiddleware
 
         $validated['slug'] = $slug;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Create Section
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Section
             $section = AboutSection::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'About Section',
@@ -206,8 +109,6 @@ class AboutSectionController extends Controller implements HasMiddleware
                 'Created about section: '.
                 $section->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.about-sections.index')
@@ -217,8 +118,6 @@ class AboutSectionController extends Controller implements HasMiddleware
                 );
 
         } catch (\Throwable $e) {
-
-            DB::rollBack();
 
             report($e);
 
@@ -231,12 +130,7 @@ class AboutSectionController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(AboutSection $aboutSection)
     {
         return view(
@@ -247,12 +141,7 @@ class AboutSectionController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(AboutSection $aboutSection)
     {
         return view(
@@ -260,12 +149,7 @@ class AboutSectionController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         AboutSectionRequest $request,
         AboutSection $aboutSection
@@ -273,13 +157,8 @@ class AboutSectionController extends Controller implements HasMiddleware
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Auto Slug Generator — regenerate from the default-locale name only when
-        | enabled (config) AND the name actually changed. Slug is internal.
-        |--------------------------------------------------------------------------
-        */
-
+        // Auto Slug Generator — regenerate from the default-locale name only when
+        // enabled (config) AND the name actually changed. Slug is internal.
         $defaultLocale = config('locales.default');
 
         $defaultName = $validated['name_'.$defaultLocale];
@@ -309,32 +188,15 @@ class AboutSectionController extends Controller implements HasMiddleware
             $validated['slug'] = $slug;
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Update Section
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Section
             $aboutSection->update($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'About Section',
@@ -342,8 +204,6 @@ class AboutSectionController extends Controller implements HasMiddleware
                 'Updated about section: '.
                 $aboutSection->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->to(guarded_list_url($request->input('return_url'), route('admin.about-sections.index')))
@@ -353,8 +213,6 @@ class AboutSectionController extends Controller implements HasMiddleware
                 );
 
         } catch (\Throwable $e) {
-
-            DB::rollBack();
 
             report($e);
 
@@ -367,22 +225,12 @@ class AboutSectionController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(AboutSection $aboutSection)
     {
         try {
 
-            /*
-            |--------------------------------------------------------------------------
-            | Prevent Delete If Has Related Contents
-            |--------------------------------------------------------------------------
-            */
-
+            // Prevent Delete If Has Related Contents
             if (
 
                 method_exists($aboutSection, 'contents')
@@ -398,23 +246,10 @@ class AboutSectionController extends Controller implements HasMiddleware
                 );
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Section
-            |--------------------------------------------------------------------------
-            */
+            // Delete Section
+            $aboutSection->delete();
 
-            DB::transaction(function () use ($aboutSection) {
-
-                $aboutSection->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'About Section',

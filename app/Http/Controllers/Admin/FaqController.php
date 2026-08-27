@@ -18,41 +18,23 @@ class FaqController extends Controller implements HasMiddleware
         return static::moduleMiddleware('faq');
     }
 
-    private const PAGINATION = 15;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = Faq::query()->search($request->search);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'oldest':
-                $query->oldest();
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'oldest' => $query->oldest(),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $faqs = $query->paginate(self::PAGINATION)->withQueryString();
 
         return view('admin.faqs.index', compact('faqs'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE / STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE / STORE
     public function create()
     {
         return view('admin.faqs.create');
@@ -79,12 +61,7 @@ class FaqController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT / UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT / UPDATE
     public function edit(Faq $faq)
     {
         return view('admin.faqs.edit', compact('faq'));
@@ -111,12 +88,7 @@ class FaqController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(Faq $faq)
     {
         try {

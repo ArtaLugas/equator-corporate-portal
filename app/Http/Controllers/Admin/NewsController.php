@@ -3,13 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModuleActions;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NewsRequest;
 use App\Models\News;
 use App\Models\NewsCategory;
 use App\Models\Tag;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,68 +20,56 @@ use Illuminate\Support\Str;
 class NewsController extends Controller implements HasMiddleware
 {
     use AuthorizesModuleActions;
+    use ManagesTrash;
+
+    protected static string $trashModel = News::class;
+
+    protected static string $trashModule = 'News';
+
+    protected static string $trashNoun = 'news';
+
+    protected static string $trashView = 'admin.news.trash';
+
+    protected static string $trashCollection = 'news';
 
     public static function middleware(): array
     {
         return static::moduleMiddleware('news');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    protected static function trashCountNoun(): string
+    {
+        return 'article';
+    }
 
-    private const PAGINATION = 10;
+    protected function trashQuery(): Builder
+    {
+        return News::onlyTrashed()->with('category')->latest('deleted_at');
+    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    /** news_tag rows are removed by the DB (cascadeOnDelete); the image is not. */
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->image];
+    }
 
+    // INDEX
     public function index(Request $request)
     {
         $query = News::query()
             ->with(['category', 'tags']);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Translatable title across every locale column, plus slug,
-                // status, and the category name.
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("title_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%")
-                    ->orWhereHas('category', function ($c) use ($search) {
-                        // Category name is translatable — match every locale column.
-                        $c->where(function ($cc) use ($search) {
-                            foreach (array_keys(config('locales.supported', [])) as $locale) {
-                                $cc->orWhere("name_{$locale}", 'like', "%{$search}%");
-                            }
-                        });
-                    });
-            });
+            $query->where(fn ($q) => $q
+                ->searchTranslatable($search, ['title'], ['slug', 'status'])
+                ->orWhereHas('category', fn ($c) => $c->searchTranslatable($search, ['name'])));
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Filters
-        |--------------------------------------------------------------------------
-        */
-
+        // Filters
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -96,32 +86,17 @@ class NewsController extends Controller implements HasMiddleware
             $query->whereHas('tags', fn ($q) => $q->where('tags.id', $request->tag));
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $title = 'title_'.config('locales.default');
 
-        switch ($request->sort) {
-            case 'oldest':
-                $query->oldest();
-                break;
-            case 'title_asc':
-                $query->orderBy('title_'.config('locales.default'));
-                break;
-            case 'title_desc':
-                $query->orderByDesc('title_'.config('locales.default'));
-                break;
-            case 'most_viewed':
-                $query->orderByDesc('views_count');
-                break;
-            case 'published':
-                $query->orderByDesc('published_at');
-                break;
-            default:
-                $query->latest();
-                break;
-        }
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'title_asc' => $query->orderBy($title),
+            'title_desc' => $query->orderByDesc($title),
+            'most_viewed' => $query->orderByDesc('views_count'),
+            'published' => $query->orderByDesc('published_at'),
+            default => $query->latest(),
+        };
 
         $news = $query
             ->paginate(self::PAGINATION)
@@ -137,12 +112,7 @@ class NewsController extends Controller implements HasMiddleware
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         $categories = NewsCategory::orderBy('name_'.config('locales.default'))->get();
@@ -150,12 +120,7 @@ class NewsController extends Controller implements HasMiddleware
         return view('admin.news.create', compact('categories'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(NewsRequest $request)
     {
         $validated = $request->validated();
@@ -213,12 +178,7 @@ class NewsController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(News $news)
     {
         $news->load(['category', 'tags']);
@@ -226,12 +186,7 @@ class NewsController extends Controller implements HasMiddleware
         return view('admin.news.show', compact('news'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(News $news)
     {
         $news->load('tags');
@@ -241,12 +196,7 @@ class NewsController extends Controller implements HasMiddleware
         return view('admin.news.edit', compact('news', 'categories'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(NewsRequest $request, News $news)
     {
         $validated = $request->validated();
@@ -323,138 +273,13 @@ class NewsController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY (soft delete)
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
     public function destroy(News $news)
     {
-        try {
-
-            DB::transaction(fn () => $news->delete());
-
-            activity_log('News', 'Moved news to trash: '.$news->title);
-
-            return back()->with('success', 'News moved to trash.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
+        return $this->moveToTrash($news);
     }
 
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = News::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('News', "Bulk moved {$count} article(s) to trash.");
-
-        return back()->with('success', "{$count} article(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $news = News::onlyTrashed()
-            ->with('category')
-            ->latest('deleted_at')
-            ->paginate(self::PAGINATION);
-
-        return view('admin.news.trash', compact('news'));
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $news = DB::transaction(function () use ($id) {
-                $news = News::onlyTrashed()->findOrFail($id);
-                $news->restore();
-
-                return $news;
-            });
-
-            activity_log('News', 'Restored news: '.$news->title);
-
-            return back()->with('success', 'News restored successfully.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $imagePath = null;
-
-        $title = null;
-
-        try {
-
-            DB::transaction(function () use ($id, &$imagePath, &$title) {
-
-                $news = News::onlyTrashed()->findOrFail($id);
-
-                $imagePath = $news->image;
-
-                $title = $news->title;
-
-                // news_tag rows removed automatically via cascadeOnDelete.
-                $news->forceDelete();
-            });
-
-            if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
-            }
-
-            activity_log('News', 'Permanently deleted news: '.($title ?? ''));
-
-            return back()->with('success', 'News permanently deleted.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Sync Tags (find or create by slug)
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Sync Tags (find or create by slug)
     private function syncTags(News $news, array $tagNames): void
     {
         $ids = [];
@@ -484,12 +309,7 @@ class NewsController extends Controller implements HasMiddleware
         $news->tags()->sync($ids);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Resolve published_at
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Resolve published_at
     private function resolvePublishedAt(array $validated, ?News $news = null): ?string
     {
         // Explicit value provided.
@@ -505,12 +325,7 @@ class NewsController extends Controller implements HasMiddleware
         return null;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Unique Slug
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Unique Slug
     private function generateUniqueSlug(string $title, ?int $ignoreId = null): string
     {
         $baseSlug = Str::slug($title);
@@ -529,19 +344,5 @@ class NewsController extends Controller implements HasMiddleware
         }
 
         return $slug;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(UploadedFile $image, string $folder, string $name): string
-    {
-        $filename =
-            time().'-'.Str::slug($name).'.'.$image->getClientOriginalExtension();
-
-        return $image->storeAs($folder, $filename, 'public');
     }
 }
