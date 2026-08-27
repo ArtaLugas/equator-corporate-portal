@@ -35,6 +35,21 @@ class TwoFactorEnrollmentTest extends TestCase
         $this->assertFalse($admin->hasTwoFactorEnabled());
     }
 
+    public function test_the_enrollment_panel_renders(): void
+    {
+        $admin = $this->admin();
+        $this->actingAs($admin, 'admin')->post(route('admin.account.2fa.enable'));
+
+        // Renders the real Blade view, so a template that fails to compile is a
+        // failure here rather than a 500 the first time someone enrolls.
+        $this->withoutVite()
+            ->actingAs($admin, 'admin')
+            ->get(route('admin.account.edit'))
+            ->assertOk()
+            ->assertSee('twofa-qr')
+            ->assertSee($admin->fresh()->two_factor_secret);
+    }
+
     public function test_confirm_with_a_valid_code_enables_two_factor(): void
     {
         $admin = $this->admin();

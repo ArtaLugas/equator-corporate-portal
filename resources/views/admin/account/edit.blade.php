@@ -193,7 +193,7 @@
                 </div>
 
                 <script>
-                    // qrcode comes from the admin bundle, which @vite loads as a module —
+                    // qrcode comes from the admin bundle, which the layout loads via Vite as a module —
                     // deferred, so it is not defined yet while this script parses. Modules
                     // run before DOMContentLoaded fires, so that is where it is ready.
                     document.addEventListener('DOMContentLoaded', function() {
