@@ -57,9 +57,6 @@
         </main>
     </div>
 
-    {{-- Modal Root --}}
-    <x-admin.modal />
-
     @stack('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', () => window.lucide && window.lucide.createIcons());
