@@ -102,6 +102,20 @@ Confirm each key on the live server before go-live (full rationale in
 
 ---
 
+## D6 — Freeze Slugs
+
+Until launch, editing a title rewrites that record's slug so permalinks stay
+readable while content is drafted. Once URLs are indexed and linked, that
+behaviour turns into broken links.
+
+- [ ] Set `CMS_AUTO_REGENERATE_SLUG=false` in the production `.env`, then
+      `php artisan config:cache`. Slugs are still generated on CREATE; only the
+      rewrite-on-update stops.
+- [ ] Spot-check: edit a published article's title, confirm the URL is unchanged.
+
+> Once this has been live for a release or two, the flag itself can go: hardcode
+> the `false` branch and drop the nine `config('cms.auto_regenerate_slug')` reads.
+
 ## Final operator sign-off
 
 - [ ] D1 topology decided (trusted proxy set only if a fronting proxy exists).
@@ -109,4 +123,5 @@ Confirm each key on the live server before go-live (full rationale in
 - [ ] D3 single cron installed; `schedule:list` correct; queue draining.
 - [ ] D4 off-site DR decision made (configured, or accepted as deferred).
 - [ ] D5 all eight `.env` keys confirmed; caches rebuilt.
+- [ ] D6 `CMS_AUTO_REGENERATE_SLUG=false` set; slug no longer moves on title edit.
 - [ ] Post-deploy smoke test (public pages, admin login, a file download, a test contact submit → auto-reply + office notification arrive).

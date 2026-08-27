@@ -133,11 +133,12 @@ trait HasTranslations
     }
 
     /**
-     * Search across every locale column of the given base fields.
+     * Search across every locale column of the given base fields, plus any
+     * single-language columns passed as $plain.
      *
-     *     Service::searchTranslatable($term, ['name', 'short_description'])
+     *     Service::searchTranslatable($term, ['name'], ['slug', 'status'])
      */
-    public function scopeSearchTranslatable($query, ?string $term, array $fields)
+    public function scopeSearchTranslatable($query, ?string $term, array $fields, array $plain = [])
     {
         if (blank($term)) {
             return $query;
@@ -145,11 +146,15 @@ trait HasTranslations
 
         $locales = array_keys(config('locales.supported', []));
 
-        return $query->where(function ($q) use ($term, $fields, $locales) {
+        return $query->where(function ($q) use ($term, $fields, $plain, $locales) {
             foreach ($fields as $field) {
                 foreach ($locales as $locale) {
                     $q->orWhere("{$field}_{$locale}", 'like', "%{$term}%");
                 }
+            }
+
+            foreach ($plain as $column) {
+                $q->orWhere($column, 'like', "%{$term}%");
             }
         });
     }

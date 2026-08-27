@@ -23,12 +23,7 @@ class SocialLink extends Model
         'display_order' => 'integer',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Accessors
-    |--------------------------------------------------------------------------
-    */
-
+    // Accessors
     /**
      * Brand hex color from config — used as hover color in the footer.
      * Falls back to white so the icon is always visible on dark backgrounds.
@@ -51,12 +46,7 @@ class SocialLink extends Model
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Scopes
-    |--------------------------------------------------------------------------
-    */
-
+    // Scopes
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
         return $query->when($term, function ($q) use ($term) {

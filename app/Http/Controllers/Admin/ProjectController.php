@@ -2,72 +2,65 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Concerns\GeneratesUniqueSlug;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ProjectRequest;
 use App\Models\Project;
 use App\Models\Service;
-use App\Services\ImageService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
-class ProjectController extends Controller
+class ProjectController extends Controller implements HasMiddleware
 {
+    use AuthorizesModuleActions;
     use GeneratesUniqueSlug;
+    use ManagesTrash;
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashModel = Project::class;
 
-    private const PAGINATION = 10;
+    protected static string $trashModule = 'Project';
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashNoun = 'project';
 
+    protected static string $trashView = 'admin.projects.trash';
+
+    protected static string $trashCollection = 'projects';
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('project');
+    }
+
+    /** Featured image + every gallery image (gallery rows cascade on delete). */
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->featured_image, ...$record->images->pluck('image')->all()];
+    }
+
+    // INDEX
     public function index(Request $request)
     {
         $query = Project::query()
             ->with(['services' => fn ($q) => $q->withTrashed()])
             ->withCount('images');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Translatable name across every locale column, plus the slug,
-                // status, and the project's own facets (client / location).
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("name_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%")
-                    ->orWhere('client_name', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable(
+                $search,
+                ['name'],
+                ['slug', 'status', 'client_name', 'location']
+            );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -76,12 +69,7 @@ class ProjectController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Service Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Service Filter
         if ($request->filled('service')) {
 
             $query->whereHas(
@@ -90,12 +78,7 @@ class ProjectController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Country Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Country Filter
         if ($request->filled('country')) {
 
             $query->where(
@@ -104,12 +87,7 @@ class ProjectController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Featured Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Featured Filter
         if ($request->filled('featured')) {
 
             $query->where(
@@ -118,59 +96,25 @@ class ProjectController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        // Date sorts use the project's start date (matching the public site), with
+        // created_at as the tiebreaker for rows sharing a date / null. "Newest" is
+        // the default; featured pinning is a public-only concern.
+        $name = 'name_'.config('locales.default');
 
-        switch ($request->sort) {
+        match ($request->sort) {
+            'oldest' => $query->oldest('start_date')->oldest(),
+            'name_asc' => $query->orderBy($name),
+            'name_desc' => $query->orderByDesc($name),
+            default => $query->latest('start_date')->latest(),
+        };
 
-            case 'oldest':
-
-                // Order by the project's start date (matches the public site),
-                // with created_at as the tiebreaker for rows sharing a date / null.
-                $query->oldest('start_date')->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name_'.config('locales.default'));
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name_'.config('locales.default'));
-
-                break;
-
-            default:
-
-                // "Newest": most recent project start date first, mirroring the
-                // public listing (featured pinning is a public-only concern).
-                $query->latest('start_date')->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $projects = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Country Options (for filter dropdown)
-        |--------------------------------------------------------------------------
-        */
-
+        // Country Options (for filter dropdown)
         $countries = Project::query()
             ->whereNotNull('country')
             ->distinct()
@@ -189,12 +133,7 @@ class ProjectController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         $services = Service::orderBy('name')->get();
@@ -202,30 +141,15 @@ class ProjectController extends Controller
         return view('admin.projects.create', compact('services'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(ProjectRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Boolean Normalize
-        |--------------------------------------------------------------------------
-        */
-
+        // Boolean Normalize
         $validated['is_featured'] = $request->boolean('is_featured');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Generate Slug (from the default-locale name)
-        |--------------------------------------------------------------------------
-        */
-
+        // Generate Slug (from the default-locale name)
         $defaultName = $validated['name_'.config('locales.default')];
 
         $validated['slug'] = $this->generateUniqueSlug(Project::class, $defaultName);
@@ -238,12 +162,7 @@ class ProjectController extends Controller
 
             DB::beginTransaction();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Featured Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Featured Image
             if ($request->hasFile('featured_image')) {
 
                 $featuredImage = $this->uploadImage(
@@ -255,34 +174,19 @@ class ProjectController extends Controller
                 $validated['featured_image'] = $featuredImage;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Project
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Project
             $project = Project::create($validated);
 
             // Sinkronkan service many-to-many.
             $project->services()->sync($validated['service_ids']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Gallery Images
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Gallery Images
             $galleryPaths = $this->storeGalleryImages(
                 $project,
                 $request->file('gallery_images', [])
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
                 'Project',
                 'Created project: '.$project->name
@@ -298,12 +202,7 @@ class ProjectController extends Controller
 
             DB::rollBack();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Files
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Files
             $this->deleteFiles(array_merge(
                 $featuredImage ? [$featuredImage] : [],
                 $galleryPaths
@@ -317,12 +216,7 @@ class ProjectController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(Project $project)
     {
         $project->load([
@@ -336,12 +230,7 @@ class ProjectController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(Project $project)
     {
         $project->load([
@@ -357,30 +246,15 @@ class ProjectController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(ProjectRequest $request, Project $project)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Boolean Normalize
-        |--------------------------------------------------------------------------
-        */
-
+        // Boolean Normalize
         $validated['is_featured'] = $request->boolean('is_featured');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Preserve Slug (regenerate only when enabled AND name_en changed)
-        |--------------------------------------------------------------------------
-        */
-
+        // Preserve Slug (regenerate only when enabled AND name_en changed)
         $defaultLocale = config('locales.default');
 
         $defaultName = $validated['name_'.$defaultLocale];
@@ -407,12 +281,7 @@ class ProjectController extends Controller
 
             DB::beginTransaction();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Featured Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Featured Image
             if ($request->hasFile('featured_image')) {
 
                 $newFeatured = $this->uploadImage(
@@ -424,41 +293,21 @@ class ProjectController extends Controller
                 $validated['featured_image'] = $newFeatured;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Featured Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Featured Image
             if (! $request->hasFile('featured_image') && $request->boolean('remove_image')) {
                 $validated['featured_image'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Project
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Project
             $project->update($validated);
 
             // Sinkronkan service many-to-many.
             $project->services()->sync($validated['service_ids']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Sync Existing Gallery (caption / order / delete)
-            |--------------------------------------------------------------------------
-            */
-
+            // Sync Existing Gallery (caption / order / delete)
             $removedGallery = $this->syncExistingGallery($project, $request);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Gallery Images
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Gallery Images
             $galleryPaths = $this->storeGalleryImages(
                 $project,
                 $request->file('gallery_images', [])
@@ -466,30 +315,15 @@ class ProjectController extends Controller
 
             DB::commit();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Replaced / Removed Featured Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Replaced / Removed Featured Image
             if ($oldFeatured && ($newFeatured || $request->boolean('remove_image'))) {
                 $this->deleteFiles([$oldFeatured]);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Deleted Gallery Files
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Deleted Gallery Files
             $this->deleteFiles($removedGallery);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
                 'Project',
                 'Updated project: '.$project->name
@@ -505,12 +339,7 @@ class ProjectController extends Controller
 
             DB::rollBack();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Files
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Files
             $this->deleteFiles(array_merge(
                 $newFeatured ? [$newFeatured] : [],
                 $galleryPaths
@@ -524,179 +353,13 @@ class ProjectController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY (soft delete)
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
     public function destroy(Project $project)
     {
-        try {
-
-            DB::transaction(function () use ($project) {
-                $project->delete();
-            });
-
-            activity_log(
-                'Project',
-                'Moved project to trash: '.$project->name
-            );
-
-            return back()->with('success', 'Project moved to trash.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
+        return $this->moveToTrash($project);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | BULK DESTROY (soft delete)
-    |--------------------------------------------------------------------------
-    */
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = Project::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Project', "Bulk moved {$count} project(s) to trash.");
-
-        return back()->with('success', "{$count} project(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $projects = Project::onlyTrashed()
-            ->latest('deleted_at')
-            ->paginate(self::PAGINATION);
-
-        return view(
-            'admin.projects.trash',
-            compact('projects')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $project = DB::transaction(function () use ($id) {
-
-                $project = Project::onlyTrashed()->findOrFail($id);
-
-                $project->restore();
-
-                return $project;
-            });
-
-            activity_log(
-                'Project',
-                'Restored project: '.$project->name
-            );
-
-            return back()->with('success', 'Project restored successfully.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $files = [];
-
-        $name = null;
-
-        try {
-
-            DB::transaction(function () use ($id, &$files, &$name) {
-
-                $project = Project::onlyTrashed()
-                    ->with('images')
-                    ->findOrFail($id);
-
-                /*
-                |--------------------------------------------------------------
-                | Collect all files (featured + gallery)
-                |--------------------------------------------------------------
-                */
-
-                if ($project->featured_image) {
-                    $files[] = $project->featured_image;
-                }
-
-                foreach ($project->images as $image) {
-                    if ($image->image) {
-                        $files[] = $image->image;
-                    }
-                }
-
-                $name = $project->name;
-
-                // Gallery rows are removed automatically via cascadeOnDelete.
-                $project->forceDelete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Files
-            |--------------------------------------------------------------------------
-            */
-
-            $this->deleteFiles($files);
-
-            activity_log(
-                'Project',
-                'Permanently deleted project: '.($name ?? '')
-            );
-
-            return back()->with('success', 'Project permanently deleted.');
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with('error', friendly_error($e));
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Store Gallery Images
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Store Gallery Images
     private function storeGalleryImages(Project $project, array $files): array
     {
         $files = array_filter($files);
@@ -725,12 +388,7 @@ class ProjectController extends Controller
         return $paths;
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Sync Existing Gallery (caption / order / delete)
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Sync Existing Gallery (caption / order / delete)
     private function syncExistingGallery(Project $project, Request $request): array
     {
         $removedPaths = [];
@@ -741,12 +399,7 @@ class ProjectController extends Controller
 
         foreach ($project->images()->get() as $image) {
 
-            /*
-            |--------------------------------------------------------------
-            | Delete flagged images
-            |--------------------------------------------------------------
-            */
-
+            // Delete flagged images
             if (in_array($image->id, $deleteIds, true)) {
 
                 if ($image->image) {
@@ -758,12 +411,7 @@ class ProjectController extends Controller
                 continue;
             }
 
-            /*
-            |--------------------------------------------------------------
-            | Update caption / display order
-            |--------------------------------------------------------------
-            */
-
+            // Update caption / display order
             if (isset($meta[$image->id])) {
 
                 $image->update([
@@ -774,31 +422,5 @@ class ProjectController extends Controller
         }
 
         return $removedPaths;
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(UploadedFile $image, string $folder, string $name): string
-    {
-        return app(ImageService::class)->store($image, $folder, $name);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Delete Files
-    |--------------------------------------------------------------------------
-    */
-
-    private function deleteFiles(array $paths): void
-    {
-        $paths = array_filter($paths);
-
-        if (! empty($paths)) {
-            Storage::disk('public')->delete($paths);
-        }
     }
 }

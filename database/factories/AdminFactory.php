@@ -24,6 +24,10 @@ class AdminFactory extends Factory
         ];
     }
 
+    // Role assignment is handled by the Admin model's saved event, which mirrors
+    // the `role` column into the spatie assignment — so a factory admin carries
+    // the right permissions with no afterCreating hook here.
+
     public function superAdmin(): static
     {
         return $this->state(fn () => ['role' => 'super_admin']);

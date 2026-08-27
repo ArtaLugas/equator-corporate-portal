@@ -11,6 +11,7 @@ use App\Models\KeyMetric;
 use App\Models\Partner;
 use App\Models\Project;
 use App\Models\Service;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class HomeController extends Controller
@@ -84,7 +85,7 @@ class HomeController extends Controller
      * Stat tiles: gunakan metrik CMS bila ada, jatuh ke default yang masuk akal.
      * Dibangun per-request (DI LUAR cache) karena `label` translatable — lihat index().
      *
-     * @param  \Illuminate\Support\Collection<int, \App\Models\KeyMetric>  $keyMetrics
+     * @param  Collection<int, KeyMetric>  $keyMetrics
      */
     private function buildStats($keyMetrics): array
     {

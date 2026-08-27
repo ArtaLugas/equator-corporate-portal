@@ -31,7 +31,7 @@
             <a href="{{ route('contact') }}"
                 class="mt-4 inline-flex items-center gap-2 bg-equator-dark px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-equator-bright focus:outline-none focus-visible:ring-2 focus-visible:ring-equator-bright focus-visible:ring-offset-2">
                 {{ __('legal.contact_cta') }}
-                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                <x-icon name="arrow-right" class="h-4 w-4" />
             </a>
         </div>
 

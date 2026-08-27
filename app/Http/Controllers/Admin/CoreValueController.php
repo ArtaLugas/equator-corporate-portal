@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CoreValueRequest;
 use App\Models\CoreValue;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
-class CoreValueController extends Controller
+class CoreValueController extends Controller implements HasMiddleware
 {
-    private const PAGINATION = 10;
+    use AuthorizesModuleActions;
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('core-value');
+    }
 
     /**
      * Display a listing of the resource.
@@ -22,41 +28,22 @@ class CoreValueController extends Controller
         if ($request->filled('search')) {
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("title_{$locale}", 'like', "%{$search}%")
-                        ->orWhere("description_{$locale}", 'like', "%{$search}%");
-                }
-                $q->orWhere('status', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable($search, ['title', 'description'], ['status']);
         }
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        switch ($request->sort) {
+        $title = 'title_'.config('locales.default');
 
-            case 'oldest':
-                $query->oldest();
-                break;
-
-            case 'title_asc':
-                $query->orderBy('title_'.config('locales.default'));
-                break;
-
-            case 'title_desc':
-                $query->orderByDesc('title_'.config('locales.default'));
-                break;
-
-            case 'display_order':
-                $query->orderBy('display_order');
-                break;
-
-            default:
-                $query->latest();
-                break;
-        }
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'title_asc' => $query->orderBy($title),
+            'title_desc' => $query->orderByDesc($title),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
         $coreValues = $query
             ->paginate(self::PAGINATION)
@@ -83,14 +70,12 @@ class CoreValueController extends Controller
     {
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated) {
-            $coreValue = CoreValue::create($validated);
+        $coreValue = CoreValue::create($validated);
 
-            activity_log(
-                'Core Value',
-                'Created core value: '.$coreValue->title
-            );
-        });
+        activity_log(
+            'Core Value',
+            'Created core value: '.$coreValue->title
+        );
 
         return redirect()
             ->route('admin.core-values.index')
@@ -126,18 +111,12 @@ class CoreValueController extends Controller
     {
         $validated = $request->validated();
 
-        DB::transaction(function () use (
-            $validated,
-            $coreValue
-        ) {
+        $coreValue->update($validated);
 
-            $coreValue->update($validated);
-
-            activity_log(
-                'Core Value',
-                'Updated core value: '.$coreValue->title
-            );
-        });
+        activity_log(
+            'Core Value',
+            'Updated core value: '.$coreValue->title
+        );
 
         return redirect()
             ->to(guarded_list_url($request->input('return_url'), route('admin.core-values.index')))
@@ -154,19 +133,14 @@ class CoreValueController extends Controller
         CoreValue $coreValue
     ) {
 
-        DB::transaction(function () use (
-            $coreValue
-        ) {
+        $title = $coreValue->title;
 
-            $title = $coreValue->title;
+        $coreValue->delete();
 
-            $coreValue->delete();
-
-            activity_log(
-                'Core Value',
-                'Deleted core value: '.$title
-            );
-        });
+        activity_log(
+            'Core Value',
+            'Deleted core value: '.$title
+        );
 
         return redirect()
             ->route('admin.core-values.index')

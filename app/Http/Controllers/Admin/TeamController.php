@@ -2,63 +2,59 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TeamRequest;
 use App\Models\Team;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
-class TeamController extends Controller
+class TeamController extends Controller implements HasMiddleware
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    use AuthorizesModuleActions, ManagesTrash;
 
-    private const PAGINATION = 10;
+    protected static string $trashModel = Team::class;
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashModule = 'Team';
 
+    protected static string $trashNoun = 'team member';
+
+    protected static string $trashView = 'admin.teams.trash';
+
+    protected static string $trashCollection = 'teams';
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('team');
+    }
+
+    protected static function trashCountNoun(): string
+    {
+        return 'member';
+    }
+
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->photo];
+    }
+
+    // INDEX
     public function index(Request $request)
     {
         $query = Team::query();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // name is single-language; position is translatable across locales.
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
-
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("position_{$locale}", 'like', "%{$search}%");
-                }
-            });
+            $query->searchTranslatable($search, ['position'], ['name', 'email']);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -67,51 +63,16 @@ class TeamController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy('name'),
+            'name_desc' => $query->orderByDesc('name'),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
-        switch ($request->sort) {
-
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name');
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name');
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $teams = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
@@ -122,47 +83,25 @@ class TeamController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.teams.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(TeamRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $photoPath = null;
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Photo
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Photo
             if ($request->hasFile('photo')) {
 
                 $photoPath = $this->uploadImage(
@@ -177,28 +116,16 @@ class TeamController extends Controller
                 $validated['photo'] = $photoPath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Team
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Team
             $team = Team::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Team',
 
                 'Created team member: '.$team->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.teams.index')
@@ -209,14 +136,7 @@ class TeamController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Photo
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Photo
             if ($photoPath) {
 
                 Storage::disk('public')
@@ -234,12 +154,7 @@ class TeamController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(Team $team)
     {
         return view(
@@ -248,12 +163,7 @@ class TeamController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(Team $team)
     {
         return view(
@@ -262,12 +172,7 @@ class TeamController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         TeamRequest $request,
         Team $team
@@ -275,12 +180,7 @@ class TeamController extends Controller
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $oldPhoto = $team->photo;
@@ -289,14 +189,7 @@ class TeamController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Photo
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Photo
             if ($request->hasFile('photo')) {
 
                 $newPhoto = $this->uploadImage(
@@ -311,45 +204,23 @@ class TeamController extends Controller
                 $validated['photo'] = $newPhoto;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Photo
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Photo
             if (! $request->hasFile('photo') && $request->boolean('remove_image')) {
 
                 $validated['photo'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Team
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Team
             $team->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Photo (replaced)
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Photo (replaced)
             if ($newPhoto && $oldPhoto) {
 
                 Storage::disk('public')
                     ->delete($oldPhoto);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Photo (removed)
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Photo (removed)
             if (
                 $request->boolean('remove_image')
                 && $oldPhoto
@@ -359,12 +230,7 @@ class TeamController extends Controller
                     ->delete($oldPhoto);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Team',
@@ -381,14 +247,7 @@ class TeamController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Photo
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Photo
             if ($newPhoto) {
 
                 Storage::disk('public')
@@ -406,240 +265,9 @@ class TeamController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
     public function destroy(Team $team)
     {
-        try {
-
-            DB::transaction(function () use ($team) {
-
-                $team->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Team',
-
-                'Moved team member to trash: '.$team->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Team member moved to trash.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = Team::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Team', "Bulk moved {$count} member(s) to trash.");
-
-        return back()->with('success', "{$count} member(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $teams = Team::onlyTrashed()
-
-            ->latest()
-
-            ->paginate(self::PAGINATION);
-
-        return view(
-            'admin.teams.trash',
-            compact('teams')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $team = DB::transaction(function () use ($id) {
-
-                $team = Team::onlyTrashed()
-                    ->findOrFail($id);
-
-                $team->restore();
-
-                return $team;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Team',
-
-                'Restored team member: '.$team->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Team member restored successfully.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $photoPath = null;
-
-        try {
-
-            $team = DB::transaction(function () use (
-
-                $id,
-
-                &$photoPath
-
-            ) {
-
-                $team = Team::onlyTrashed()
-                    ->findOrFail($id);
-
-                $photoPath = $team->photo;
-
-                $team->forceDelete();
-
-                return $team;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Photo
-            |--------------------------------------------------------------------------
-            */
-
-            if ($photoPath) {
-
-                Storage::disk('public')
-                    ->delete($photoPath);
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Team',
-
-                'Permanently deleted team member: '.$team->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Team member permanently deleted.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        $filename =
-            time().
-            '-'.
-            Str::slug($name).
-            '.'.
-            $image->getClientOriginalExtension();
-
-        return $image->storeAs(
-            $folder,
-            $filename,
-            'public'
-        );
+        return $this->moveToTrash($team);
     }
 }

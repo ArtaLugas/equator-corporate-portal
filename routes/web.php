@@ -5,9 +5,6 @@ use App\Http\Controllers\Admin\AboutHistoryController;
 use App\Http\Controllers\Admin\AboutSectionController;
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\ActivityLogController;
-use App\Http\Controllers\Admin\PasswordResetController;
-use App\Http\Controllers\Admin\TwoFactorChallengeController;
-use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CompanyCredentialController;
@@ -23,13 +20,17 @@ use App\Http\Controllers\Admin\NewsController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\OfficeLocationController;
 use App\Http\Controllers\Admin\PartnerController;
+use App\Http\Controllers\Admin\PasswordResetController;
 use App\Http\Controllers\Admin\ProjectController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\ServiceCategoryController;
 use App\Http\Controllers\Admin\ServiceController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SocialLinkController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\TranslationProgressController;
+use App\Http\Controllers\Admin\TwoFactorChallengeController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Public\HomeController;
 use App\Http\Controllers\Public\LegalController;
@@ -102,33 +103,18 @@ Route::prefix('{locale?}')
     ->middleware('setlocale')
     ->group(fn () => $publicRoutes(true));
 
-/*
-|--------------------------------------------------------------------------
-| SEO — sitemap & robots (dynamic so URLs are domain-aware; not localized)
-|--------------------------------------------------------------------------
-*/
-
+// SEO — sitemap & robots (dynamic so URLs are domain-aware; not localized)
 Route::get('sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 
 // Controller (not a closure) so the route set stays cacheable via route:cache.
 Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
 
-/*
-|--------------------------------------------------------------------------
-| Admin
-|--------------------------------------------------------------------------
-*/
-
+// Admin
 Route::prefix('admin')
     ->name('admin.')
     ->group(function () {
 
-        /*
-        |--------------------------------------------------------------------------
-        | Authentication
-        |--------------------------------------------------------------------------
-        */
-
+        // Authentication
         Route::get('login', [AuthController::class, 'login'])
             ->name('login');
 
@@ -138,12 +124,7 @@ Route::prefix('admin')
             ->middleware('throttle:10,1')
             ->name('authenticate');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Password Reset (self-service, guest) — throttled to curb abuse.
-        |--------------------------------------------------------------------------
-        */
-
+        // Password Reset (self-service, guest) — throttled to curb abuse.
         Route::get('password/forgot', [PasswordResetController::class, 'showForgotForm'])
             ->name('password.request');
         Route::post('password/forgot', [PasswordResetController::class, 'sendResetLink'])
@@ -155,32 +136,17 @@ Route::prefix('admin')
             ->middleware('throttle:5,1')
             ->name('password.update');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Two-Factor login challenge (second step; gated by a pending session).
-        |--------------------------------------------------------------------------
-        */
-
+        // Two-Factor login challenge (second step; gated by a pending session).
         Route::get('login/two-factor', [TwoFactorChallengeController::class, 'create'])
             ->name('two-factor.login');
         Route::post('login/two-factor', [TwoFactorChallengeController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('two-factor.login.store');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Protected Routes
-        |--------------------------------------------------------------------------
-        */
-
+        // Protected Routes
         Route::middleware('admin.auth')->group(function () {
 
-            /*
-            |--------------------------------------------------------------------------
-            | Dashboard
-            |--------------------------------------------------------------------------
-            */
-
+            // Dashboard
             Route::get('dashboard', [DashboardController::class, 'index'])
                 ->name('dashboard');
 
@@ -190,36 +156,16 @@ Route::prefix('admin')
             Route::get('dashboard/export', [DashboardController::class, 'export'])
                 ->name('dashboard.export');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Translation Progress (i18n monitoring)
-            |--------------------------------------------------------------------------
-            */
-
+            // Translation Progress (i18n monitoring)
             Route::get('translations', [TranslationProgressController::class, 'index'])
                 ->name('translations.index');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Logout
-            |--------------------------------------------------------------------------
-            */
-
+            // Logout
             Route::post('logout', [AuthController::class, 'logout'])
                 ->name('logout');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Account Settings (self-service)
-            |--------------------------------------------------------------------------
-            */
-
-            /*
-            |--------------------------------------------------------------------------
-            | Notifications
-            |--------------------------------------------------------------------------
-            */
-
+            // Account Settings (self-service)
+            // Notifications
             Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
             Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
             Route::delete('notifications/clear', [NotificationController::class, 'clear'])->name('notifications.clear');
@@ -235,12 +181,7 @@ Route::prefix('admin')
             Route::post('account/2fa/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->name('account.2fa.recovery');
             Route::delete('account/2fa', [TwoFactorController::class, 'disable'])->name('account.2fa.disable');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Service Categories
-            |--------------------------------------------------------------------------
-            */
-
+            // Service Categories
             Route::get(
                 'service-categories/trash',
                 [ServiceCategoryController::class, 'trash']
@@ -263,12 +204,7 @@ Route::prefix('admin')
                 ServiceCategoryController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Services
-            |--------------------------------------------------------------------------
-            */
-
+            // Services
             Route::get('services/trash', [ServiceController::class, 'trash'])->name('services.trash');
 
             Route::patch('services/{id}/restore', [ServiceController::class, 'restore'])->name('services.restore');
@@ -282,37 +218,18 @@ Route::prefix('admin')
                 ServiceController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Hero Banner
-            |--------------------------------------------------------------------------
-            */
-
+            // Hero Banner
             Route::resource('hero-banners', HeroBannerController::class);
 
-            /*
-            |--------------------------------------------------------------------------
-            | About Section
-            |--------------------------------------------------------------------------
-            */
+            // About Section
             Route::resource('about-sections', AboutSectionController::class);
             Route::resource('about-contents', AboutContentController::class);
             Route::resource('about-histories', AboutHistoryController::class);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Core Value
-            |--------------------------------------------------------------------------
-            */
-
+            // Core Value
             Route::resource('core-values', CoreValueController::class);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Company Documents
-            |--------------------------------------------------------------------------
-            */
-
+            // Company Documents
             Route::get(
                 'company-documents/trash',
                 [CompanyDocumentController::class, 'trash']
@@ -335,12 +252,7 @@ Route::prefix('admin')
                 CompanyDocumentController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Company Credentials
-            |--------------------------------------------------------------------------
-            */
-
+            // Company Credentials
             Route::get('company-credentials/trash', [CompanyCredentialController::class, 'trash'])->name('company-credentials.trash');
             Route::patch('company-credentials/{id}/restore', [CompanyCredentialController::class, 'restore'])->name('company-credentials.restore');
             Route::delete('company-credentials/{id}/force-delete', [CompanyCredentialController::class, 'forceDelete'])->name('company-credentials.force-delete');
@@ -348,12 +260,7 @@ Route::prefix('admin')
 
             Route::resource('company-credentials', CompanyCredentialController::class);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Teams
-            |--------------------------------------------------------------------------
-            */
-
+            // Teams
             Route::get(
                 'teams/trash',
                 [TeamController::class, 'trash']
@@ -376,12 +283,7 @@ Route::prefix('admin')
                 TeamController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Partners
-            |--------------------------------------------------------------------------
-            */
-
+            // Partners
             Route::get(
                 'partners/trash',
                 [PartnerController::class, 'trash']
@@ -404,12 +306,7 @@ Route::prefix('admin')
                 PartnerController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Projects
-            |--------------------------------------------------------------------------
-            */
-
+            // Projects
             Route::get(
                 'projects/trash',
                 [ProjectController::class, 'trash']
@@ -432,21 +329,11 @@ Route::prefix('admin')
                 ProjectController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | News Categories
-            |--------------------------------------------------------------------------
-            */
-
+            // News Categories
             Route::resource('news-categories', NewsCategoryController::class)
                 ->except(['show']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | News
-            |--------------------------------------------------------------------------
-            */
-
+            // News
             Route::get(
                 'news/trash',
                 [NewsController::class, 'trash']
@@ -469,12 +356,7 @@ Route::prefix('admin')
                 NewsController::class
             );
 
-            /*
-            |--------------------------------------------------------------------------
-            | Messages (Communication)
-            |--------------------------------------------------------------------------
-            */
-
+            // Messages (Communication)
             Route::get('messages/trash', [MessageController::class, 'trash'])->name('messages.trash');
             Route::patch('messages/{id}/restore', [MessageController::class, 'restore'])->name('messages.restore');
             Route::delete('messages/{id}/force-delete', [MessageController::class, 'forceDelete'])->name('messages.force-delete');
@@ -492,58 +374,31 @@ Route::prefix('admin')
             Route::patch('messages/{message}/unread', [MessageController::class, 'markUnread'])->name('messages.unread');
             Route::delete('messages/{message}', [MessageController::class, 'destroy'])->name('messages.destroy');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Settings — Email (Brevo SMTP)
-            |--------------------------------------------------------------------------
-            */
-
+            // Settings — Email (Brevo SMTP)
             Route::get('settings/general', [SettingController::class, 'general'])->name('settings.general');
             Route::put('settings/general', [SettingController::class, 'updateGeneral'])->name('settings.general.update');
 
             Route::get('settings/email', [SettingController::class, 'email'])->name('settings.email');
             Route::put('settings/email', [SettingController::class, 'updateEmail'])->name('settings.email.update');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Social Links
-            |--------------------------------------------------------------------------
-            */
-
+            // Social Links
             Route::resource('social-links', SocialLinkController::class)->except(['show']);
 
             Route::resource('office-locations', OfficeLocationController::class)->except(['show']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | FAQ
-            |--------------------------------------------------------------------------
-            */
-
+            // FAQ
             Route::resource('faqs', FaqController::class)->except(['show']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Key Metrics (homepage stats)
-            |--------------------------------------------------------------------------
-            */
-
+            // Key Metrics (homepage stats)
             Route::resource('key-metrics', KeyMetricController::class)->except(['show']);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log (Audit) — Super Admin only
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log (Audit) — Super Admin only
             Route::get('activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');
 
-            /*
-            |--------------------------------------------------------------------------
-            | Admin / User Management (Super Admin only via policy)
-            |--------------------------------------------------------------------------
-            */
-
+            // Admin / User Management (Super Admin only via policy)
             Route::resource('admins', AdminController::class)->except(['show']);
+
+            // Roles & Permissions (RBAC) — gated by role.* permissions (super admin)
+            Route::resource('roles', RoleController::class)->except(['show']);
         });
     });

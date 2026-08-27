@@ -2,50 +2,41 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Models\SocialLink;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\Rule;
 
-class SocialLinkController extends Controller
+class SocialLinkController extends Controller implements HasMiddleware
 {
-    private const PAGINATION = 15;
+    use AuthorizesModuleActions;
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('social-link');
+    }
 
+    // INDEX
     public function index(Request $request)
     {
         $query = SocialLink::query()
             ->search($request->search)
             ->status($request->status);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'platform':
-                $query->orderBy('platform');
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'platform' => $query->orderBy('platform'),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $socialLinks = $query->paginate(self::PAGINATION)->withQueryString();
 
         return view('admin.social-links.index', compact('socialLinks'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE / STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE / STORE
     public function create()
     {
         return view('admin.social-links.create');
@@ -72,12 +63,7 @@ class SocialLinkController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT / UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT / UPDATE
     public function edit(SocialLink $socialLink)
     {
         return view('admin.social-links.edit', compact('socialLink'));
@@ -104,12 +90,7 @@ class SocialLinkController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(SocialLink $socialLink)
     {
         try {
@@ -126,12 +107,7 @@ class SocialLinkController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Validate
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Validate
     private function validateData(Request $request): array
     {
         return $request->validate([

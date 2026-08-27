@@ -192,15 +192,23 @@
                     </div>
                 </div>
 
-                <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
                 <script>
-                    (function() {
-                        if (typeof qrcode !== 'function') return; // manual key remains available
+                    // qrcode comes from the admin bundle, which the layout loads via Vite as a module —
+                    // deferred, so it is not defined yet while this script parses. Modules
+                    // run before DOMContentLoaded fires, so that is where it is ready.
+                    document.addEventListener('DOMContentLoaded', function() {
+                        // The manual key below still enrolls the account, so a missing
+                        // bundle is survivable — but say so instead of leaving an empty box.
+                        if (typeof qrcode !== 'function') {
+                            console.warn('2FA: qrcode() is missing from the admin bundle; use the manual key.');
+                            return;
+                        }
+
                         var qr = qrcode(0, 'M');
                         qr.addData(@json($twoFactor['uri']));
                         qr.make();
                         document.getElementById('twofa-qr').innerHTML = qr.createImgTag(5, 8);
-                    })();
+                    });
                 </script>
             @else
                 {{-- ---------- NOT ENABLED ---------- --}}

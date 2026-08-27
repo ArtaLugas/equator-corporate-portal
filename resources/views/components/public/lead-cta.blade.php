@@ -22,8 +22,7 @@
                 class="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-8 py-4 text-sm font-bold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-all duration-300 hover:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)] focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
                 {{ $ctaLabel }}
 
-                <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"
-                    aria-hidden="true"></i>
+                <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
             </a>
 
             {{ $slot }}

@@ -8,7 +8,7 @@
         </div>
 
         @php
-            // Daftar platform → nama ikon Bootstrap Icons (bi-*).
+            // Daftar platform → key ikon brand (lihat components/social-icon).
             $socialIcons = [
                 'instagram' => 'Instagram',
                 'facebook' => 'Facebook',
@@ -44,15 +44,20 @@
                 </x-admin.form.select>
             </div>
 
-            {{-- Preview ikon (Bootstrap Icons) --}}
+            {{-- Preview ikon. Semua mark dirender sekali lalu di-toggle,
+                 supaya JS tidak perlu menyalin ulang path SVG-nya. --}}
             <div class="flex items-center gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
-                <div
+                <div id="icon-preview"
                     class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-gray-200 bg-white shadow-sm">
-                    <i id="icon-preview" class="bi bi-{{ $currentIcon ?: 'link-45deg' }} text-2xl text-equator-text"></i>
+                    @foreach (array_keys($socialIcons) as $val)
+                        <x-social-icon :name="$val" data-icon="{{ $val }}"
+                            class="h-7 w-7 text-equator-text {{ $currentIcon === $val ? '' : 'hidden' }}" />
+                    @endforeach
+                    <x-social-icon name="link-45deg" data-icon=""
+                        class="h-7 w-7 text-equator-text {{ array_key_exists($currentIcon, $socialIcons) ? 'hidden' : '' }}" />
                 </div>
                 <p class="flex-1 text-xs text-gray-500">
-                    Ikon diambil dari <span class="font-semibold text-equator-text">Bootstrap Icons</span> sesuai platform
-                    yang dipilih, dan inilah yang tampil di footer situs publik.
+                    Ikon brand sesuai platform yang dipilih — inilah yang tampil di footer situs publik.
                 </p>
             </div>
 
@@ -85,7 +90,19 @@
             }
 
             const update = () => {
-                preview.className = 'bi bi-' + (select.value || 'link-45deg') + ' text-2xl text-equator-text';
+                const chosen = select.value;
+                let matched = false;
+
+                preview.querySelectorAll('[data-icon]').forEach(el => {
+                    const on = el.dataset.icon === chosen;
+                    el.classList.toggle('hidden', !on);
+                    matched = matched || on;
+                });
+
+                // Nilai custom / kosong → tampilkan mark fallback.
+                if (!matched) {
+                    preview.querySelector('[data-icon=""]')?.classList.remove('hidden');
+                }
             };
 
             select.addEventListener('change', update);

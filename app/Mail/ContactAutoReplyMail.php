@@ -4,22 +4,17 @@ namespace App\Mail;
 
 use App\Models\Message;
 use App\Services\BrevoMailConfigurator;
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Queue\SerializesModels;
 
 /**
  * Confirmation ("auto-reply") sent to the visitor after they submit the contact
- * form. Rendered in the locale set by the dispatching job (->locale($locale)),
+ * form. Rendered in the locale set at dispatch (Mail::to()->locale(...)),
  * so the subject and body follow the website's active language.
  */
-class ContactAutoReplyMail extends Mailable
+class ContactAutoReplyMail extends BrevoMailable
 {
-    use Queueable, SerializesModels;
-
     public function __construct(public Message $message) {}
 
     public function envelope(): Envelope

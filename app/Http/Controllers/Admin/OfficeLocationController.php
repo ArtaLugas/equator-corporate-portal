@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\OfficeLocationRequest;
 use App\Models\OfficeLocation;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
-class OfficeLocationController extends Controller
+class OfficeLocationController extends Controller implements HasMiddleware
 {
-    private const PAGINATION = 15;
+    use AuthorizesModuleActions;
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('office-location');
+    }
 
     public function index(Request $request)
     {
@@ -17,17 +24,11 @@ class OfficeLocationController extends Controller
             ->search($request->search)
             ->status($request->status);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'name':
-                $query->orderBy('name_'.config('locales.default'));
-                break;
-            default:
-                $query->ordered();
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'name' => $query->orderBy('name_'.config('locales.default')),
+            default => $query->ordered(),
+        };
 
         $locations = $query->paginate(self::PAGINATION)->withQueryString();
 

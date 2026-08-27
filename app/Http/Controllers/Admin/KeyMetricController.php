@@ -2,14 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\KeyMetricRequest;
 use App\Models\KeyMetric;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
-class KeyMetricController extends Controller
+class KeyMetricController extends Controller implements HasMiddleware
 {
-    private const PAGINATION = 15;
+    use AuthorizesModuleActions;
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('key-metric');
+    }
 
     public function index(Request $request)
     {
@@ -23,14 +30,10 @@ class KeyMetricController extends Controller
             $query->where('is_featured', $request->featured === '1');
         }
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $metrics = $query->paginate(self::PAGINATION)->withQueryString();
 

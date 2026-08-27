@@ -19,7 +19,6 @@ class SecurityHeaders
      *
      * Allowlisted third parties:
      * - challenges.cloudflare.com  → Turnstile CAPTCHA (script + iframe) on contact/login
-     * - cdn.jsdelivr.net           → Alpine.js on the admin login screen
      * - googletagmanager.com       → Google Analytics 4 (gtag.js) — consent-gated
      * - *.google-analytics.com     → GA4 measurement / collect — consent-gated
      * - data:/blob:                → inline icons + CKEditor image preview/workers
@@ -28,7 +27,7 @@ class SecurityHeaders
      * not in env(), so it stays correct under `config:cache`).
      */
     private const POLICY = "default-src 'self'; "
-        ."script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://www.googletagmanager.com; "
+        ."script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://www.googletagmanager.com; "
         ."style-src 'self' 'unsafe-inline'; "
         ."img-src 'self' data: blob: https://www.google-analytics.com https://*.google-analytics.com; "
         ."font-src 'self' data:; "

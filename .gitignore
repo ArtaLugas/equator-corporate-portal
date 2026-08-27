@@ -25,6 +25,9 @@ yarn-error.log
 
 # Dump database & file scratch — jangan pernah masuk repo
 *.sql
+# ...KECUALI schema dump hasil `schema:dump` — ini menggantikan folder migrations
+# dan WAJIB ikut repo, kalau tidak `migrate` di server kehabisan skema.
+!/database/schema/*.sql
 /test.txt
 
 # Editor / IDE / tooling (root & subfolder)

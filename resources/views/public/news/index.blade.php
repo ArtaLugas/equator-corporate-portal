@@ -65,7 +65,7 @@
                             </h1>
                             <span class="mt-7 inline-flex items-center gap-2.5 text-sm font-semibold text-white">
                                 {{ __('news.read_insight') }}
-                                <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                                <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                             </span>
                         </a>
                     </div>
@@ -74,7 +74,7 @@
                         <a href="{{ route('news.show', $lead->slug) }}"
                            class="group relative block aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-equator-darker shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)]">
                             <div class="absolute inset-0 flex items-center justify-center text-white/10">
-                                <i class="bi bi-journal-text text-5xl"></i>
+                                <x-icon name="book-open" class="h-12 w-12" />
                             </div>
                             @if ($lead->image)
                                 <img src="{{ asset('storage/' . $lead->image) }}" alt="{{ $lead->title }}"
@@ -145,7 +145,7 @@
                         <input type="hidden" name="category" value="{{ $activeSlug }}">
                     @endif
                     <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                        <i class="bi bi-search text-xs"></i>
+                        <x-icon name="search" class="h-3 w-3" />
                     </div>
                     <input type="search" name="search" value="{{ $search }}" id="news-search-input"
                            placeholder="{{ __('news.search_placeholder') }}"
@@ -155,7 +155,7 @@
                         @if ($search !== '')
                             <a href="{{ $categoryHref($activeSlug) }}"
                                class="flex h-6 w-6 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                               aria-label="{{ __('news.search_clear_aria') }}"><i class="bi bi-x-lg text-[0.65rem]"></i></a>
+                               aria-label="{{ __('news.search_clear_aria') }}"><x-icon name="x" class="h-2.5 w-2.5" /></a>
                         @endif
                         <button type="submit" class="rounded-md bg-equator-dark px-2.5 py-1 text-xs font-bold text-white transition-colors hover:bg-equator-bright">{{ __('news.search_submit') }}</button>
                     </div>
@@ -197,7 +197,7 @@
             @if ($news->isEmpty())
                 <div class="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 py-24 text-center">
                     <div class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-300">
-                        <i class="bi bi-search text-xl"></i>
+                        <x-icon name="search" class="h-5 w-5" />
                     </div>
                     <h3 class="font-heading text-lg font-semibold text-equator-dark">{{ __('news.empty_heading') }}</h3>
                     <p class="mt-1.5 max-w-sm text-sm text-slate-500">{{ __('news.empty_body') }}</p>
@@ -213,7 +213,7 @@
                            class="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_18px_40px_-20px_rgba(38,53,146,0.3)]">
                             <div class="relative aspect-[16/10] overflow-hidden bg-slate-100">
                                 <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/25">
-                                    <i class="bi bi-journal-text text-3xl"></i>
+                                    <x-icon name="book-open" class="h-[1.875rem] w-[1.875rem]" />
                                 </div>
                                 @if ($article->image)
                                     <img src="{{ asset('storage/' . $article->image) }}" alt="{{ $article->title }}" loading="lazy"
@@ -235,7 +235,7 @@
                                 <div class="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-400">
                                     <span>{{ __('news.min_read', ['count' => $readTime($article)]) }}</span>
                                     <span class="h-px flex-1 bg-slate-100"></span>
-                                    <i class="bi bi-arrow-right transition-all duration-300 group-hover:translate-x-1 group-hover:text-equator-bright"></i>
+                                    <x-icon name="arrow-right" class="h-4 w-4 transition-all duration-300 group-hover:translate-x-1 group-hover:text-equator-bright" />
                                 </div>
                             </div>
                         </a>
@@ -299,7 +299,7 @@
                 <a href="{{ route('services.index') }}"
                    class="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-all duration-300 hover:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)]">
                     {{ __('news.cta_services') }}
-                    <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                    <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                 </a>
                 <a href="{{ route('contact') }}"
                    class="inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/25 px-7 py-3.5 text-sm font-bold text-white transition-colors duration-300 hover:bg-white/10">
@@ -310,7 +310,7 @@
                 <a href="{{ route('projects.index') }}"
                    class="inline-flex items-center gap-2 text-sm font-semibold text-white/55 transition-colors hover:text-white">
                     {{ __('news.cta_work') }}
-                    <i class="bi bi-arrow-right text-xs"></i>
+                    <x-icon name="arrow-right" class="h-3 w-3" />
                 </a>
             </div>
         </div>

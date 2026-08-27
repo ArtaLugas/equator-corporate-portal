@@ -136,7 +136,7 @@
 
                     <div class="relative">
                         <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                            <i class="bi bi-search text-xs"></i>
+                            <x-icon name="search" class="h-3 w-3" />
                         </div>
                         <input type="search" name="search" value="{{ $searchTerm }}" placeholder="{{ __('projects.search_placeholder') }}"
                             aria-label="{{ __('projects.search_placeholder') }}"
@@ -183,7 +183,7 @@
                     @if ($hasFilter)
                         <a href="{{ route('projects.index') }}"
                             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700">
-                            <i class="bi bi-x-lg text-xs"></i> {{ __('common.clear') }}
+                            <x-icon name="x" class="h-3 w-3" /> {{ __('common.clear') }}
                         </a>
                     @endif
                 </div>
@@ -195,7 +195,7 @@
                     class="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-slate-50/50 py-24 text-center">
                     <div
                         class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-300">
-                        <i class="bi bi-folder2-open text-xl"></i>
+                        <x-icon name="folder-open" class="h-5 w-5" />
                     </div>
                     <h3 class="font-heading text-lg font-semibold text-equator-dark">{{ __('projects.empty_title') }}</h3>
                     <p class="mt-1.5 max-w-sm text-sm text-slate-500">{{ __('projects.empty_subtitle') }}
@@ -225,7 +225,7 @@
                                 @else
                                     <div
                                         class="flex h-full w-full items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/25">
-                                        <i class="bi bi-folder2-open text-4xl"></i>
+                                        <x-icon name="folder-open" class="h-9 w-9" />
                                     </div>
                                 @endif
                             </div>
@@ -272,7 +272,7 @@
                 <a href="{{ route('services.index') }}"
                     class="group inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-all duration-300 hover:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)]">
                     {{ __('projects.index_cta_services') }}
-                    <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                    <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                 </a>
                 <a href="{{ route('contact') }}"
                     class="inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/25 px-7 py-3.5 text-sm font-bold text-white transition-colors duration-300 hover:bg-white/10">

@@ -4,17 +4,12 @@ namespace App\Mail;
 
 use App\Models\Message;
 use App\Services\BrevoMailConfigurator;
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Queue\SerializesModels;
 
-class ContactMessageReplyMail extends Mailable
+class ContactMessageReplyMail extends BrevoMailable
 {
-    use Queueable, SerializesModels;
-
     public function __construct(
         public Message $message,
         public string $replySubject,

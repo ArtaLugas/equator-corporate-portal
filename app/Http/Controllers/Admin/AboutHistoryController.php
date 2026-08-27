@@ -2,24 +2,22 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AboutHistoryRequest;
 use App\Models\AboutHistory;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
-class AboutHistoryController extends Controller
+class AboutHistoryController extends Controller implements HasMiddleware
 {
-    /*
-    |----------------------------------------------------------------------
-    | Pagination
-    |----------------------------------------------------------------------
-    */
+    use AuthorizesModuleActions;
 
-    private const PAGINATION = 10;
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('about-history');
+    }
 
     /**
      * Display a listing of the resource.
@@ -28,12 +26,7 @@ class AboutHistoryController extends Controller
     {
         $query = AboutHistory::query();
 
-        /*
-        |----------------------------------------------------------------------
-        | Search
-        |----------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
             $search = trim($request->input('search'));
 
@@ -47,44 +40,19 @@ class AboutHistoryController extends Controller
             });
         }
 
-        /*
-        |----------------------------------------------------------------------
-        | Status Filter
-        |----------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        /*
-        |-------------------------------------------------------------
-        | Sorting
-        |-------------------------------------------------------------
-        */
-
-        switch ($request->sort) {
-
-            case 'oldest':
-                $query->oldest();
-                break;
-
-            case 'year_asc':
-                $query->orderBy('year');
-                break;
-
-            case 'year_desc':
-                $query->orderByDesc('year');
-                break;
-
-            case 'display_order':
-                $query->orderBy('display_order');
-                break;
-
-            default:
-                $query->latest();
-                break;
-        }
+        // Sorting
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'year_asc' => $query->orderBy('year'),
+            'year_desc' => $query->orderByDesc('year'),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
         $histories = $query->paginate(self::PAGINATION)->withQueryString();
 
@@ -111,8 +79,6 @@ class AboutHistoryController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
             if ($request->hasFile('image')) {
 
                 $imagePath = $this->uploadImage(
@@ -136,8 +102,6 @@ class AboutHistoryController extends Controller
                 'Created history: '.$history->title
             );
 
-            DB::commit();
-
             return redirect()
                 ->route('admin.about-histories.index')
                 ->with(
@@ -146,8 +110,6 @@ class AboutHistoryController extends Controller
                 );
 
         } catch (\Throwable $e) {
-
-            DB::rollBack();
 
             if ($imagePath) {
 
@@ -195,8 +157,6 @@ class AboutHistoryController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
             if ($request->hasFile('image')) {
 
                 $newImage = $this->uploadImage(
@@ -217,8 +177,6 @@ class AboutHistoryController extends Controller
             }
 
             $aboutHistory->update($validated);
-
-            DB::commit();
 
             if ($newImage && $oldImage) {
 
@@ -251,8 +209,6 @@ class AboutHistoryController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
             if ($newImage) {
 
                 Storage::disk('public')
@@ -277,8 +233,6 @@ class AboutHistoryController extends Controller
     {
         try {
 
-            DB::beginTransaction();
-
             $title = $aboutHistory->title;
 
             $aboutHistory->delete();
@@ -290,8 +244,6 @@ class AboutHistoryController extends Controller
                 'Deleted history: '.$title
             );
 
-            DB::commit();
-
             return redirect()
                 ->route('admin.about-histories.index')
                 ->with(
@@ -301,8 +253,6 @@ class AboutHistoryController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
             report($e);
 
             return back()->with(
@@ -310,28 +260,5 @@ class AboutHistoryController extends Controller
                 friendly_error($e)
             );
         }
-    }
-
-    /**
-     * Upload image.
-     */
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        $filename =
-            time()
-            .'-'
-            .Str::slug($name)
-            .'.'
-            .$image->getClientOriginalExtension();
-
-        return $image->storeAs(
-            $folder,
-            $filename,
-            'public'
-        );
     }
 }

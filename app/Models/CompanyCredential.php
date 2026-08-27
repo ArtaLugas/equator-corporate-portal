@@ -40,24 +40,14 @@ class CompanyCredential extends Model
         'display_order' => 'integer',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIPS
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIPS
     public function items(): HasMany
     {
         return $this->hasMany(CompanyCredentialItem::class, 'credential_id')
             ->orderBy('display_order');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SCOPES
-    |--------------------------------------------------------------------------
-    */
-
+    // SCOPES
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', 'active');
@@ -101,12 +91,7 @@ class CompanyCredential extends Model
         });
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STATUS BADGE (expiry-aware)
-    |--------------------------------------------------------------------------
-    */
-
+    // STATUS BADGE (expiry-aware)
     /**
      * Display status for the badge:
      *   'inactive'      → admin-disabled (never public)

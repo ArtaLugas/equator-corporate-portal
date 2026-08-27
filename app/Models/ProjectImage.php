@@ -23,12 +23,7 @@ class ProjectImage extends Model
         'created_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIPS
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIPS
     public function project()
     {
         return $this->belongsTo(Project::class);

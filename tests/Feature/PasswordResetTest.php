@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SendPasswordResetLink;
+use App\Mail\AdminPasswordResetMail;
 use App\Models\Admin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -46,37 +46,37 @@ class PasswordResetTest extends TestCase
 
     public function test_reset_link_creates_token_and_queues_brevo_email(): void
     {
-        Queue::fake();
+        Mail::fake();
         $this->admin();
 
         $this->post(route('admin.password.email'), ['email' => 'admin@example.com'])
             ->assertSessionHas('status');
 
         $this->assertDatabaseHas('password_reset_tokens', ['email' => 'admin@example.com']);
-        Queue::assertPushed(SendPasswordResetLink::class);
+        Mail::assertQueued(AdminPasswordResetMail::class);
     }
 
     public function test_unknown_email_reveals_nothing_and_sends_no_link(): void
     {
-        Queue::fake();
+        Mail::fake();
 
         $this->post(route('admin.password.email'), ['email' => 'nobody@example.com'])
             ->assertSessionHas('status'); // same generic message → no enumeration
 
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'nobody@example.com']);
-        Queue::assertNotPushed(SendPasswordResetLink::class);
+        Mail::assertNotQueued(AdminPasswordResetMail::class);
     }
 
     public function test_inactive_admin_gets_no_reset_link(): void
     {
-        Queue::fake();
+        Mail::fake();
         $this->admin(['email' => 'off@example.com', 'status' => 'inactive']);
 
         $this->post(route('admin.password.email'), ['email' => 'off@example.com'])
             ->assertSessionHas('status');
 
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'off@example.com']);
-        Queue::assertNotPushed(SendPasswordResetLink::class);
+        Mail::assertNotQueued(AdminPasswordResetMail::class);
     }
 
     public function test_valid_token_resets_the_password(): void

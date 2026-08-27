@@ -13,20 +13,20 @@
  * Published from vendor/mews/purifier; keep the top-level keys intact.
  */
 return [
-    'encoding'         => 'UTF-8',
-    'finalize'         => true,
+    'encoding' => 'UTF-8',
+    'finalize' => true,
     'ignoreNonStrings' => false,
-    'cachePath'        => storage_path('app/purifier'),
-    'cacheFileMode'    => 0755,
+    'cachePath' => storage_path('app/purifier'),
+    'cacheFileMode' => 0755,
 
     'settings' => [
 
         'default' => [
-            'HTML.Doctype'          => 'HTML 4.01 Transitional',
+            'HTML.Doctype' => 'HTML 4.01 Transitional',
 
             // Whitelist mirrors the CKEditor toolbar output. `iframe` is allowed
             // here but its src is still gated by URI.SafeIframeRegexp below.
-            'HTML.Allowed'          => implode(',', [
+            'HTML.Allowed' => implode(',', [
                 'div[class|style|data-oembed-url]', 'p[class|style]', 'br', 'hr',
                 'span[class|style]', 'b', 'strong', 'i', 'em', 'u', 's', 'sub', 'sup',
                 'a[href|title|target|rel]',
@@ -41,8 +41,8 @@ return [
             ]),
 
             // Only YouTube (incl. nocookie) and Vimeo embed URLs survive.
-            'HTML.SafeIframe'       => true,
-            'URI.SafeIframeRegexp'  => '%^(https?:)?//(www\.youtube(-nocookie)?\.com/embed/|player\.vimeo\.com/video/)%',
+            'HTML.SafeIframe' => true,
+            'URI.SafeIframeRegexp' => '%^(https?:)?//(www\.youtube(-nocookie)?\.com/embed/|player\.vimeo\.com/video/)%',
 
             'CSS.AllowedProperties' => implode(',', [
                 'font', 'font-size', 'font-weight', 'font-style', 'font-family',
@@ -58,18 +58,18 @@ return [
             ]),
 
             'AutoFormat.AutoParagraph' => true,
-            'AutoFormat.RemoveEmpty'   => true,
+            'AutoFormat.RemoveEmpty' => true,
         ],
 
         'youtube' => [
-            'HTML.SafeIframe'      => 'true',
+            'HTML.SafeIframe' => 'true',
             'URI.SafeIframeRegexp' => '%^(http://|https://|//)(www.youtube.com/embed/|player.vimeo.com/video/)%',
         ],
 
         // HTML5 element/attribute definitions (figure, allowfullscreen, …).
         'custom_definition' => [
-            'id'    => 'html5-definitions',
-            'rev'   => 4,
+            'id' => 'html5-definitions',
+            'rev' => 4,
             'debug' => false,
             'elements' => [
                 ['figure', 'Block', 'Optional: (figcaption, Flow) | (Flow, figcaption) | Flow', 'Common'],

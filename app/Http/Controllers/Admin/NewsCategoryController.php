@@ -2,29 +2,24 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\NewsCategoryRequest;
 use App\Models\NewsCategory;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Str;
 
-class NewsCategoryController extends Controller
+class NewsCategoryController extends Controller implements HasMiddleware
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    use AuthorizesModuleActions;
 
-    private const PAGINATION = 10;
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('news-category');
+    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = NewsCategory::query()
@@ -34,33 +29,17 @@ class NewsCategoryController extends Controller
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Name is translatable — search every locale column, plus slug.
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("name_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable($search, ['name'], ['slug']);
         }
 
         $defaultName = 'name_'.config('locales.default');
 
-        switch ($request->sort) {
-            case 'oldest':
-                $query->oldest();
-                break;
-            case 'name_asc':
-                $query->orderBy($defaultName);
-                break;
-            case 'name_desc':
-                $query->orderByDesc($defaultName);
-                break;
-            default:
-                $query->latest();
-                break;
-        }
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy($defaultName),
+            'name_desc' => $query->orderByDesc($defaultName),
+            default => $query->latest(),
+        };
 
         $categories = $query
             ->paginate(self::PAGINATION)
@@ -72,23 +51,13 @@ class NewsCategoryController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.news-categories.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(NewsCategoryRequest $request)
     {
         $validated = $request->validated();
@@ -121,12 +90,7 @@ class NewsCategoryController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(NewsCategory $newsCategory)
     {
         return view(
@@ -135,12 +99,7 @@ class NewsCategoryController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(NewsCategoryRequest $request, NewsCategory $newsCategory)
     {
         $validated = $request->validated();
@@ -179,20 +138,10 @@ class NewsCategoryController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(NewsCategory $newsCategory)
     {
-        /*
-        |--------------------------------------------------------------------------
-        | Prevent deletion when still referenced by news (restrictOnDelete)
-        |--------------------------------------------------------------------------
-        */
-
+        // Prevent deletion when still referenced by news (restrictOnDelete)
         // Count trashed articles too: News soft-deletes, but the DB foreign key
         // (restrictOnDelete) still references the category from trashed rows — so
         // without withTrashed() the guard would pass and the delete would then fail
@@ -207,9 +156,7 @@ class NewsCategoryController extends Controller
 
         try {
 
-            DB::transaction(function () use ($newsCategory) {
-                $newsCategory->delete();
-            });
+            $newsCategory->delete();
 
             activity_log(
                 'News Category',
@@ -226,12 +173,7 @@ class NewsCategoryController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Unique Slug
-    |--------------------------------------------------------------------------
-    */
-
+    // Helper: Unique Slug
     private function generateUniqueSlug(string $name, ?int $ignoreId = null): string
     {
         $baseSlug = Str::slug($name);

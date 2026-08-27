@@ -29,11 +29,7 @@ class NewsController extends Controller
         $news = News::published()
             ->with('category')
             ->when($activeCategory, fn ($q) => $q->where('category_id', $activeCategory->id))
-            ->when($search !== '', fn ($q) => $q->where(function ($w) use ($search) {
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $w->orWhere("title_{$locale}", 'like', "%{$search}%");
-                }
-            }))
+            ->searchTranslatable($search, ['title'])
             ->when($lead, fn ($q) => $q->where('id', '!=', $lead->id))
             ->latest('published_at')
             ->paginate(9)

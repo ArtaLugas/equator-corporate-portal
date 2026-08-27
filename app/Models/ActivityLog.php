@@ -25,12 +25,7 @@ class ActivityLog extends Model
 
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIP
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIP
     public function admin(): BelongsTo
     {
         return $this->belongsTo(Admin::class);

@@ -21,12 +21,7 @@ class Tag extends Model
         'created_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIPS
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIPS
     public function news()
     {
         return $this->belongsToMany(

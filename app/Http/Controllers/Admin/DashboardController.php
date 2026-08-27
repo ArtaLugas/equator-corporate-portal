@@ -12,15 +12,13 @@ use App\Models\Service;
 use App\Models\Visitor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DashboardController extends Controller
 {
+    // The dashboard is the universal post-login landing page — deliberately not
+    // permission-gated, so no role can be locked out of its own home screen.
+
     public function index()
     {
         $stats = $this->stats();
@@ -39,7 +37,86 @@ class DashboardController extends Controller
 
         $health = $isSuperAdmin ? $this->systemHealth() : null;
 
-        return view('admin.dashboard', compact('stats', 'chart', 'recentActivities', 'health', 'isSuperAdmin'));
+        // Permission-aware KPI row: only cards the admin may open, topped up with
+        // quick links to other permitted modules so the grid never shows a card
+        // that 403s and never looks empty for a narrow role.
+        $dashboardCards = $this->buildDashboardCards($admin, $stats);
+
+        return view('admin.dashboard', compact('stats', 'chart', 'recentActivities', 'health', 'isSuperAdmin', 'dashboardCards'));
+    }
+
+    /**
+     * Build the KPI row for the given admin: up to four stat cards for modules
+     * they can view (with live counts), then quick-link cards to other permitted
+     * modules to fill any remaining slots. A null admin (should not happen behind
+     * auth) yields an empty row rather than an error.
+     *
+     * @return array{stats: list<array>, quick: list<array>}
+     */
+    private function buildDashboardCards(?Admin $admin, array $stats): array
+    {
+        if (! $admin) {
+            return ['stats' => [], 'quick' => []];
+        }
+
+        // Priority stat cards. `perm` gates visibility; Users is super-admin-only
+        // because only the super_admin role holds administrator.view.
+        $statPool = [
+            ['perm' => 'service.view', 'title' => 'Services', 'value' => $stats['services'] ?? 0, 'sub' => 'Active service offerings', 'color' => 'bright', 'route' => 'admin.services.index', 'icon' => 'services'],
+            ['perm' => 'message.view', 'title' => 'Messages', 'value' => $stats['messages'] ?? 0, 'sub' => ($stats['unread_messages'] ?? 0).' unread', 'color' => 'orange', 'route' => 'admin.messages.index', 'icon' => 'messages'],
+            ['perm' => 'project.view', 'title' => 'Projects', 'value' => $stats['projects'] ?? 0, 'sub' => 'Portfolio projects', 'color' => 'primary', 'route' => 'admin.projects.index', 'icon' => 'projects'],
+            ['perm' => 'administrator.view', 'title' => 'Users', 'value' => $stats['users'] ?? 0, 'sub' => 'Admin accounts', 'color' => 'success', 'route' => 'admin.admins.index', 'icon' => 'users'],
+            ['perm' => 'news.view', 'title' => 'News', 'value' => $stats['news'] ?? 0, 'sub' => ($stats['published_news'] ?? 0).' published', 'color' => 'success', 'route' => 'admin.news.index', 'icon' => 'news'],
+        ];
+
+        $statCards = [];
+        foreach ($statPool as $c) {
+            if (count($statCards) === 4) {
+                break;
+            }
+            if ($admin->can($c['perm'])) {
+                $statCards[] = [
+                    'title' => $c['title'],
+                    'value' => number_format($c['value']),
+                    'sub' => $c['sub'],
+                    'color' => $c['color'],
+                    'url' => route($c['route']),
+                    'icon' => $c['icon'],
+                ];
+            }
+        }
+
+        // Quick-link fillers — curated so each has a real index route (module slugs
+        // do not map to route names mechanically). Skips modules already shown.
+        $quickPool = [
+            ['perm' => 'news.view', 'title' => 'News', 'route' => 'admin.news.index'],
+            ['perm' => 'faq.view', 'title' => 'FAQ', 'route' => 'admin.faqs.index'],
+            ['perm' => 'team.view', 'title' => 'Teams', 'route' => 'admin.teams.index'],
+            ['perm' => 'partner.view', 'title' => 'Partners', 'route' => 'admin.partners.index'],
+            ['perm' => 'hero-banner.view', 'title' => 'Hero Banners', 'route' => 'admin.hero-banners.index'],
+            ['perm' => 'service.view', 'title' => 'Services', 'route' => 'admin.services.index'],
+            ['perm' => 'project.view', 'title' => 'Projects', 'route' => 'admin.projects.index'],
+            ['perm' => 'key-metric.view', 'title' => 'Key Metrics', 'route' => 'admin.key-metrics.index'],
+            ['perm' => 'core-value.view', 'title' => 'Core Values', 'route' => 'admin.core-values.index'],
+            ['perm' => 'company-credential.view', 'title' => 'Credentials', 'route' => 'admin.company-credentials.index'],
+            ['perm' => 'office-location.view', 'title' => 'Office Locations', 'route' => 'admin.office-locations.index'],
+            ['perm' => 'social-link.view', 'title' => 'Social Links', 'route' => 'admin.social-links.index'],
+        ];
+
+        $shown = array_column($statCards, 'url');
+        $quickCards = [];
+        foreach ($quickPool as $c) {
+            if (count($statCards) + count($quickCards) >= 4) {
+                break;
+            }
+            $url = route($c['route']);
+            if (! in_array($url, $shown, true) && $admin->can($c['perm'])) {
+                $quickCards[] = ['title' => $c['title'], 'url' => $url];
+                $shown[] = $url;
+            }
+        }
+
+        return ['stats' => $statCards, 'quick' => $quickCards];
     }
 
     /*
@@ -59,42 +136,26 @@ class DashboardController extends Controller
         ];
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | GENERATE REPORT (print-friendly HTML → Save as PDF from browser)
-    |--------------------------------------------------------------------------
-    */
-
+    // GENERATE REPORT (print-friendly HTML → Save as PDF from browser)
     public function report()
     {
         return view('admin.reports.dashboard', $this->reportData());
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EXPORT EXCEL (.xlsx)
-    |--------------------------------------------------------------------------
-    */
-
+    /**
+     * Export the dashboard report as CSV — opens directly in Excel / Google
+     * Sheets. Summary block first, then the 12-month visitor table, separated by
+     * a blank line.
+     */
     public function export(): StreamedResponse
     {
         $data = $this->reportData();
 
-        $spreadsheet = new Spreadsheet;
-
-        /* ---- Sheet 1: Summary ---- */
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Summary');
-
-        $sheet->setCellValue('A1', ($data['company'] ?? 'Equator Group').' — Dashboard Report');
-        $sheet->mergeCells('A1:B1');
-        $sheet->setCellValue('A2', 'Generated at');
-        $sheet->setCellValue('B2', $data['generated_at']);
-
-        $sheet->setCellValue('A4', 'Metric');
-        $sheet->setCellValue('B4', 'Value');
-
         $rows = [
+            [($data['company'] ?? 'Equator Group').' — Dashboard Report'],
+            ['Generated at', $data['generated_at']],
+            [],
+            ['Metric', 'Value'],
             ['Total Services', $data['stats']['services']],
             ['Total Projects', $data['stats']['projects']],
             ['Total Admin Users', $data['stats']['users']],
@@ -109,57 +170,31 @@ class DashboardController extends Controller
             ['Projects — Completed', $data['projects']['completed']],
             ['Page Views (12 months)', $data['chart']['total_views']],
             ['Unique Visitors (all-time)', $data['chart']['total_visitors']],
+            [],
+            ['Month', 'Page Views', 'Unique Visitors'],
         ];
 
-        $r = 5;
-        foreach ($rows as $row) {
-            $sheet->setCellValue("A{$r}", $row[0]);
-            $sheet->setCellValue("B{$r}", $row[1]);
-            $r++;
-        }
-
-        $this->styleHeader($sheet, 'A1:B1');
-        $this->styleHeader($sheet, 'A4:B4');
-        $sheet->getColumnDimension('A')->setWidth(32);
-        $sheet->getColumnDimension('B')->setWidth(18);
-
-        /* ---- Sheet 2: Visitors (12 months) ---- */
-        $vSheet = $spreadsheet->createSheet();
-        $vSheet->setTitle('Visitors (12 Months)');
-        $vSheet->setCellValue('A1', 'Month');
-        $vSheet->setCellValue('B1', 'Page Views');
-        $vSheet->setCellValue('C1', 'Unique Visitors');
-
-        $r = 2;
         foreach ($data['chart']['labels'] as $i => $label) {
-            $vSheet->setCellValue("A{$r}", $label);
-            $vSheet->setCellValue("B{$r}", $data['chart']['views'][$i] ?? 0);
-            $vSheet->setCellValue("C{$r}", $data['chart']['visitors'][$i] ?? 0);
-            $r++;
+            $rows[] = [$label, $data['chart']['views'][$i] ?? 0, $data['chart']['visitors'][$i] ?? 0];
         }
 
-        $this->styleHeader($vSheet, 'A1:C1');
-        $vSheet->getColumnDimension('A')->setWidth(16);
-        $vSheet->getColumnDimension('B')->setWidth(14);
-        $vSheet->getColumnDimension('C')->setWidth(16);
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
 
-        $spreadsheet->setActiveSheetIndex(0);
+            // UTF-8 BOM so Excel on Windows reads the company name correctly.
+            fwrite($out, "\xEF\xBB\xBF");
 
-        $filename = 'dashboard-report-'.now()->format('Ymd-His').'.xlsx';
+            foreach ($rows as $row) {
+                fputcsv($out, $row);
+            }
 
-        return response()->streamDownload(function () use ($spreadsheet) {
-            (new Xlsx($spreadsheet))->save('php://output');
-        }, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            fclose($out);
+        }, 'dashboard-report-'.now()->format('Ymd-His').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    // Helpers
     private function stats(): array
     {
         return [
@@ -196,13 +231,6 @@ class DashboardController extends Controller
             ],
             'chart' => $this->visitorChart(),
         ];
-    }
-
-    private function styleHeader(Worksheet $sheet, string $range): void
-    {
-        $sheet->getStyle($range)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle($range)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('263592');
-        $sheet->getStyle($range)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
     }
 
     /**

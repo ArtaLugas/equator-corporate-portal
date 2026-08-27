@@ -2,15 +2,26 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
-use App\Services\ImageService;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
 
-class SettingController extends Controller
+class SettingController extends Controller implements HasMiddleware
 {
+    use AuthorizesModuleActions;
+
+    public static function middleware(): array
+    {
+        // Non-REST action names: read pages vs their update handlers.
+        return static::moduleMiddleware('setting', [
+            'view' => ['general', 'email'],
+            'update' => ['updateGeneral', 'updateEmail'],
+        ]);
+    }
+
     /**
      * Email / SMTP settings are sensitive — restrict to super admins.
      */
@@ -19,12 +30,7 @@ class SettingController extends Controller
         abort_unless(auth('admin')->user()?->isSuperAdmin(), 403);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | GENERAL (Company Profile) SETTINGS
-    |--------------------------------------------------------------------------
-    */
-
+    // GENERAL (Company Profile) SETTINGS
     public function general()
     {
         $settings = Setting::current();
@@ -83,12 +89,7 @@ class SettingController extends Controller
         return back()->with('success', 'Settings saved successfully.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EMAIL (Brevo SMTP) SETTINGS
-    |--------------------------------------------------------------------------
-    */
-
+    // EMAIL (Brevo SMTP) SETTINGS
     public function email()
     {
         $this->authorizeSuperAdmin();
@@ -125,16 +126,5 @@ class SettingController extends Controller
         activity_log('Settings', 'Updated email (Brevo SMTP) settings');
 
         return back()->with('success', 'Email settings saved successfully.');
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helper: Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(UploadedFile $image, string $folder): string
-    {
-        return app(ImageService::class)->store($image, $folder);
     }
 }

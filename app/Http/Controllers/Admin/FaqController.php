@@ -2,48 +2,39 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\FaqRequest;
 use App\Models\Faq;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
-class FaqController extends Controller
+class FaqController extends Controller implements HasMiddleware
 {
-    private const PAGINATION = 15;
+    use AuthorizesModuleActions;
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('faq');
+    }
 
+    // INDEX
     public function index(Request $request)
     {
         $query = Faq::query()->search($request->search);
 
-        switch ($request->sort) {
-            case 'newest':
-                $query->latest();
-                break;
-            case 'oldest':
-                $query->oldest();
-                break;
-            default:
-                $query->orderBy('display_order')->orderBy('id');
-                break;
-        }
+        match ($request->sort) {
+            'newest' => $query->latest(),
+            'oldest' => $query->oldest(),
+            default => $query->orderBy('display_order')->orderBy('id'),
+        };
 
         $faqs = $query->paginate(self::PAGINATION)->withQueryString();
 
         return view('admin.faqs.index', compact('faqs'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE / STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE / STORE
     public function create()
     {
         return view('admin.faqs.create');
@@ -70,12 +61,7 @@ class FaqController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT / UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT / UPDATE
     public function edit(Faq $faq)
     {
         return view('admin.faqs.edit', compact('faq'));
@@ -102,12 +88,7 @@ class FaqController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY
     public function destroy(Faq $faq)
     {
         try {

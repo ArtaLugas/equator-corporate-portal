@@ -308,8 +308,8 @@
                             </div>
                             <button @click="toggle()" :aria-label="paused ? '{{ __('home.slideshow_play') }}' : '{{ __('home.slideshow_pause') }}'"
                                 class="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 text-white/60 transition-colors hover:border-equator-orange hover:text-equator-orange">
-                                <i class="bi text-[10px]" :class="paused ? 'bi-play-fill' : 'bi-pause-fill'"
-                                    aria-hidden="true"></i>
+                                <span x-show="paused"><x-icon name="play" class="h-2.5 w-2.5" /></span>
+                                <span x-show="!paused"><x-icon name="pause" class="h-2.5 w-2.5" /></span>
                             </button>
                         </div>
                         <div

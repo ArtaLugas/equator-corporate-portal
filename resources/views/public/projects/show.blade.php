@@ -128,19 +128,16 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                 {{-- Fact row — credibility above the fold --}}
                 <div class="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-white/75">
                     @if ($project->client_name)
-                        <span class="inline-flex items-center gap-2"><i
-                                class="bi bi-building text-white/45"></i>{{ $project->client_name }}</span>
+                        <span class="inline-flex items-center gap-2"><x-icon name="building-2" class="h-4 w-4 text-white/45" />{{ $project->client_name }}</span>
                     @endif
                     @if ($locationLine)
-                        <span class="inline-flex items-center gap-2"><i
-                                class="bi bi-geo-alt text-white/45"></i>{{ $locationLine }}</span>
+                        <span class="inline-flex items-center gap-2"><x-icon name="map-pin" class="h-4 w-4 text-white/45" />{{ $locationLine }}</span>
                     @endif
                     <span class="inline-flex items-center gap-2">
                         <span class="{{ $statusMeta['dot'] }} h-1.5 w-1.5 rounded-full"></span>{{ $statusMeta['label'] }}
                     </span>
                     @if ($period)
-                        <span class="inline-flex items-center gap-2"><i
-                                class="bi bi-calendar3 text-white/45"></i>{{ $period }}</span>
+                        <span class="inline-flex items-center gap-2"><x-icon name="calendar" class="h-4 w-4 text-white/45" />{{ $period }}</span>
                     @endif
                 </div>
 
@@ -148,7 +145,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                     <a href="{{ $contactUrl }}"
                         class="group inline-flex items-center gap-2.5 rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-equator-dark shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-all duration-300 hover:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)]">
                         {{ __('projects.discuss_engagement') }}
-                        <i class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                        <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                     </a>
                 </div>
             </div>
@@ -271,7 +268,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                 class="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4">
                 <button type="button" x-ref="closeBtn" @click="close()" aria-label="{{ __('projects.lightbox_close') }}"
                     class="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20">
-                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    <x-icon name="x" class="h-4 w-4" />
                 </button>
                 <img :src="lightbox" alt="{{ __('projects.lightbox_alt') }}" class="max-h-[90vh] max-w-full rounded-xl object-contain">
             </div>
@@ -310,8 +307,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                             <span
                                 class="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition-colors group-hover:text-equator-dark">
                                 {{ __('projects.explore_capability') }}
-                                <i
-                                    class="bi bi-arrow-right transition-transform duration-300 group-hover:translate-x-1.5"></i>
+                                <x-icon name="arrow-right" class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1.5" />
                             </span>
                         </a>
                     @endforeach
@@ -339,7 +335,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                     <a href="{{ route('projects.index') }}"
                         class="hidden shrink-0 items-center gap-1.5 text-sm font-semibold text-equator-bright transition-colors hover:text-equator-dark sm:inline-flex">
                         {{ __('projects.all_projects') }}
-                        <i class="bi bi-arrow-right text-xs"></i>
+                        <x-icon name="arrow-right" class="h-3 w-3" />
                     </a>
                 </div>
 
@@ -362,7 +358,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
                                 {{-- Fallback layer (always behind) — shows if image is missing --}}
                                 <div
                                     class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-equator-dark/10 to-equator-bright/10 text-equator-dark/25">
-                                    <i class="bi bi-folder2-open text-3xl"></i>
+                                    <x-icon name="folder-open" class="h-[1.875rem] w-[1.875rem]" />
                                 </div>
                                 @if ($r->featured_image)
                                     <img src="{{ asset('storage/' . $r->featured_image) }}" alt="{{ $r->name }}"
@@ -406,7 +402,7 @@ $contactUrl = route('contact', ['service' => $ctaService]);
         <x-slot:back>
             <a href="{{ route('projects.index') }}"
                 class="inline-flex items-center gap-2 rounded text-sm font-semibold text-white/55 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <x-icon name="arrow-left" class="h-4 w-4" />
                 {{ __('projects.back_to_all_projects') }}
             </a>
         </x-slot:back>

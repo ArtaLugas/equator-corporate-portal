@@ -2,28 +2,48 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Concerns\GeneratesUniqueSlug;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CompanyDocumentRequest;
 use App\Models\CompanyDocument;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-class CompanyDocumentController extends Controller
+class CompanyDocumentController extends Controller implements HasMiddleware
 {
+    use AuthorizesModuleActions;
+    use ManagesTrash;
+
+    protected static string $trashModel = CompanyDocument::class;
+
+    protected static string $trashModule = 'Company Document';
+
+    protected static string $trashNoun = 'document';
+
+    protected static string $trashView = 'admin.company-documents.trash';
+
+    protected static string $trashCollection = 'documents';
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('company-document');
+    }
+
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->file, $record->thumbnail];
+    }
+
     use GeneratesUniqueSlug;
 
-    private const PAGINATION = 10;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
         $query = CompanyDocument::query();
@@ -32,16 +52,7 @@ class CompanyDocumentController extends Controller
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Translatable title across every locale column, plus the
-                // (non-translatable) document_type.
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("title_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('document_type', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable($search, ['title'], ['document_type']);
         }
 
         if ($request->filled('status')) {
@@ -52,32 +63,16 @@ class CompanyDocumentController extends Controller
             );
         }
 
-        switch ($request->sort) {
+        $title = 'title_'.config('locales.default');
 
-            case 'oldest':
-                $query->oldest();
-                break;
-
-            case 'title_asc':
-                $query->orderBy('title_'.config('locales.default'));
-                break;
-
-            case 'title_desc':
-                $query->orderByDesc('title_'.config('locales.default'));
-                break;
-
-            case 'display_order':
-                $query->orderBy('display_order');
-                break;
-
-            case 'downloads':
-                $query->orderByDesc('download_count');
-                break;
-
-            default:
-                $query->latest();
-                break;
-        }
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'title_asc' => $query->orderBy($title),
+            'title_desc' => $query->orderByDesc($title),
+            'display_order' => $query->orderBy('display_order'),
+            'downloads' => $query->orderByDesc('download_count'),
+            default => $query->latest(),
+        };
 
         $documents = $query
             ->paginate(self::PAGINATION)
@@ -89,12 +84,7 @@ class CompanyDocumentController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view(
@@ -102,22 +92,12 @@ class CompanyDocumentController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(CompanyDocumentRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Auto Slug (from the default-locale title)
-        |--------------------------------------------------------------------------
-        */
-
+        // Auto Slug (from the default-locale title)
         $defaultTitle = $validated['title_'.config('locales.default')];
 
         $validated['slug'] = $this->generateUniqueSlug(
@@ -132,12 +112,7 @@ class CompanyDocumentController extends Controller
 
             DB::beginTransaction();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Single Active Company Profile
-            |--------------------------------------------------------------------------
-            */
-
+            // Single Active Company Profile
             if (
                 ($validated['document_type'] ?? null) === 'company_profile'
                 &&
@@ -153,12 +128,7 @@ class CompanyDocumentController extends Controller
                     ]);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload PDF
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload PDF
             $filePath = $this->uploadFile(
 
                 $request->file('file'),
@@ -173,12 +143,7 @@ class CompanyDocumentController extends Controller
             $validated['file_size'] =
                 $request->file('file')->getSize();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Thumbnail
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Thumbnail
             if ($request->hasFile('thumbnail')) {
 
                 $thumbnailPath = $this->uploadImage(
@@ -245,12 +210,7 @@ class CompanyDocumentController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(
         CompanyDocument $companyDocument
     ) {
@@ -262,12 +222,7 @@ class CompanyDocumentController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(
         CompanyDocument $companyDocument
     ) {
@@ -278,12 +233,7 @@ class CompanyDocumentController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         CompanyDocumentRequest $request,
         CompanyDocument $companyDocument
@@ -291,12 +241,7 @@ class CompanyDocumentController extends Controller
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Preserve Slug (regenerate only when the default-locale title changes)
-        |--------------------------------------------------------------------------
-        */
-
+        // Preserve Slug (regenerate only when the default-locale title changes)
         $defaultLocale = config('locales.default');
 
         $defaultTitle = $validated['title_'.$defaultLocale];
@@ -437,158 +382,17 @@ class CompanyDocumentController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
-    public function destroy(
-        CompanyDocument $companyDocument
-    ) {
-        try {
-
-            if ($companyDocument->trashed()) {
-
-                return back()->with(
-                    'error',
-                    'Document is already in trash.'
-                );
-            }
-
-            $companyDocument->delete();
-
-            activity_log(
-                'Company Document',
-                'Moved document to trash: '.$companyDocument->title
-            );
-
-            return back()->with(
-                'success',
-                'Document moved to trash.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-                'error',
-                friendly_error($e)
-            );
-        }
-    }
-
-    public function bulkDestroy()
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
+    public function destroy(CompanyDocument $companyDocument)
     {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
+        if ($companyDocument->trashed()) {
+            return back()->with('error', 'Document is already in trash.');
         }
 
-        $count = CompanyDocument::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Company Document', "Bulk moved {$count} document(s) to trash.");
-
-        return back()->with('success', "{$count} document(s) moved to trash.");
+        return $this->moveToTrash($companyDocument);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $documents =
-            CompanyDocument::onlyTrashed()
-                ->latest()
-                ->paginate(
-                    self::PAGINATION
-                );
-
-        return view(
-            'admin.company-documents.trash',
-            compact('documents')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        $document =
-            CompanyDocument::onlyTrashed()
-                ->findOrFail($id);
-
-        $document->restore();
-
-        activity_log(
-            'Company Document',
-            'Restored document: '
-                .$document->title
-        );
-
-        return back()->with(
-            'success',
-            'Document restored successfully.'
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $document =
-            CompanyDocument::onlyTrashed()
-                ->findOrFail($id);
-
-        if ($document->file) {
-
-            Storage::disk('public')
-                ->delete(
-                    $document->file
-                );
-        }
-
-        if ($document->thumbnail) {
-
-            Storage::disk('public')
-                ->delete(
-                    $document->thumbnail
-                );
-        }
-
-        activity_log(
-            'Company Document',
-            'Permanently deleted document: '
-                .$document->title
-        );
-
-        $document->forceDelete();
-
-        return back()->with(
-            'success',
-            'Document permanently deleted.'
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    // Helpers
     private function uploadFile(
         UploadedFile $file,
         string $folder,
@@ -603,26 +407,6 @@ class CompanyDocumentController extends Controller
             .$file->getClientOriginalExtension();
 
         return $file->storeAs(
-            $folder,
-            $filename,
-            'public'
-        );
-    }
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        $filename =
-            time()
-            .'-'
-            .Str::slug($name)
-            .'.'
-            .$image->getClientOriginalExtension();
-
-        return $image->storeAs(
             $folder,
             $filename,
             'public'

@@ -2,66 +2,73 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
 use App\Http\Controllers\Concerns\GeneratesUniqueSlug;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ServiceCategoryRequest;
 use App\Models\ServiceCategory;
-use App\Services\ImageService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
 
-class ServiceCategoryController extends Controller
+class ServiceCategoryController extends Controller implements HasMiddleware
 {
+    use AuthorizesModuleActions;
     use GeneratesUniqueSlug;
+    use ManagesTrash {
+        forceDelete as private trashForceDelete;
+    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashModel = ServiceCategory::class;
 
-    private const PAGINATION = 10;
+    protected static string $trashModule = 'Service Category';
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashNoun = 'service category';
 
+    protected static string $trashView = 'admin.service-categories.trash';
+
+    protected static string $trashCollection = 'categories';
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('service-category');
+    }
+
+    protected static function trashCountNoun(): string
+    {
+        return 'category';
+    }
+
+    /** The trash list shows how many services each category still holds. */
+    protected function trashQuery(): Builder
+    {
+        return ServiceCategory::onlyTrashed()->withCount('services')->latest('deleted_at');
+    }
+
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->image];
+    }
+
+    // INDEX
     public function index(Request $request)
     {
         $query = ServiceCategory::query()
             ->withCount('services');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
 
-            $query->where(function ($q) use ($search) {
-
-                // Name is translatable — search every locale column, plus slug.
-                foreach (array_keys(config('locales.supported', [])) as $locale) {
-                    $q->orWhere("name_{$locale}", 'like', "%{$search}%");
-                }
-
-                $q->orWhere('slug', 'like', "%{$search}%");
-            });
+            $query->searchTranslatable($search, ['name'], ['slug']);
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -70,51 +77,18 @@ class ServiceCategoryController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        $name = 'name_'.config('locales.default');
 
-        switch ($request->sort) {
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy($name),
+            'name_desc' => $query->orderByDesc($name),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name_'.config('locales.default'));
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name_'.config('locales.default'));
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $categories = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
@@ -125,41 +99,21 @@ class ServiceCategoryController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.service-categories.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(ServiceCategoryRequest $request)
     {
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Value
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Value
         $validated['display_order'] ??= 1;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Generate Slug (from the default-locale name)
-        |--------------------------------------------------------------------------
-        */
-
+        // Generate Slug (from the default-locale name)
         $defaultName = $validated['name_'.config('locales.default')];
 
         $validated['slug'] = $this->generateUniqueSlug(
@@ -171,14 +125,7 @@ class ServiceCategoryController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Image
             if ($request->hasFile('image')) {
 
                 $imagePath = $this->uploadImage(
@@ -193,28 +140,16 @@ class ServiceCategoryController extends Controller
                 $validated['image'] = $imagePath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Category
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Category
             $category = ServiceCategory::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Service Category',
 
                 'Created service category: '.$category->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.service-categories.index')
@@ -225,14 +160,7 @@ class ServiceCategoryController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($imagePath) {
 
                 Storage::disk('public')
@@ -250,12 +178,7 @@ class ServiceCategoryController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(ServiceCategory $serviceCategory)
     {
         $serviceCategory->loadCount('services');
@@ -268,12 +191,7 @@ class ServiceCategoryController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(ServiceCategory $serviceCategory)
     {
         return view(
@@ -284,12 +202,7 @@ class ServiceCategoryController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         ServiceCategoryRequest $request,
         ServiceCategory $serviceCategory
@@ -297,20 +210,10 @@ class ServiceCategoryController extends Controller
 
         $validated = $request->validated();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Value
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Value
         $validated['display_order'] ??= 1;
 
-        /*
-        |--------------------------------------------------------------------------
-        | Preserve Slug (regenerate only when the default-locale name changes)
-        |--------------------------------------------------------------------------
-        */
-
+        // Preserve Slug (regenerate only when the default-locale name changes)
         $defaultLocale = config('locales.default');
 
         $defaultName = $validated['name_'.$defaultLocale];
@@ -339,14 +242,7 @@ class ServiceCategoryController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Image
             if ($request->hasFile('image')) {
 
                 $newImage = $this->uploadImage(
@@ -361,45 +257,23 @@ class ServiceCategoryController extends Controller
                 $validated['image'] = $newImage;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Image
             if (! $request->hasFile('image') && $request->boolean('remove_image')) {
 
                 $validated['image'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Category
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Category
             $serviceCategory->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Image
             if ($newImage && $oldImage) {
 
                 Storage::disk('public')
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Image
             if (
                 $request->boolean('remove_image')
                 && $oldImage
@@ -409,12 +283,7 @@ class ServiceCategoryController extends Controller
                     ->delete($oldImage);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Service Category',
@@ -431,14 +300,7 @@ class ServiceCategoryController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Image
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Image
             if ($newImage) {
 
                 Storage::disk('public')
@@ -456,267 +318,27 @@ class ServiceCategoryController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash + restore live in ManagesTrash)
     public function destroy(ServiceCategory $serviceCategory)
     {
-        try {
-
-            /*
-            |--------------------------------------------------------------------------
-            | Prevent Delete If Has Related Services
-            |--------------------------------------------------------------------------
-            */
-
-            if (
-                $serviceCategory
-                    ->services()
-                    ->withTrashed()
-                    ->exists()
-            ) {
-
-                return back()->with(
-
-                    'error',
-
-                    __('flash.in_use')
-                );
-            }
-
-            DB::transaction(function () use ($serviceCategory) {
-
-                $serviceCategory->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service Category',
-
-                'Moved category to trash: '.$serviceCategory->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service category moved to trash.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
+        // A category that still holds services (trashed ones included) is never
+        // removed — the services would be orphaned.
+        if ($serviceCategory->services()->withTrashed()->exists()) {
+            return back()->with('error', __('flash.in_use'));
         }
 
-        $count = ServiceCategory::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Service Category', "Bulk moved {$count} category(s) to trash.");
-
-        return back()->with('success', "{$count} category(s) moved to trash.");
+        return $this->moveToTrash($serviceCategory);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
+    // FORCE DELETE — same "still in use" guard, before the permanent delete.
+    public function forceDelete(int $id): RedirectResponse
     {
-        $categories = ServiceCategory::onlyTrashed()
-            ->withCount('services')
-            ->latest()
-            ->paginate(self::PAGINATION);
+        $category = ServiceCategory::onlyTrashed()->findOrFail($id);
 
-        return view(
-            'admin.service-categories.trash',
-            compact('categories')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $category = DB::transaction(function () use ($id) {
-
-                $category = ServiceCategory::onlyTrashed()
-                    ->findOrFail($id);
-
-                $category->restore();
-
-                return $category;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service Category',
-
-                'Restored category: '.$category->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service category restored successfully.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
+        if ($category->services()->withTrashed()->exists()) {
+            return back()->with('error', __('flash.in_use'));
         }
-    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $imagePath = null;
-
-        try {
-
-            $category = DB::transaction(function () use (
-
-                $id,
-
-                &$imagePath
-
-            ) {
-
-                $category = ServiceCategory::onlyTrashed()
-                    ->findOrFail($id);
-
-                /*
-                |--------------------------------------------------------------------------
-                | Prevent Delete If Has Related Services
-                |--------------------------------------------------------------------------
-                */
-
-                if (
-                    $category
-                        ->services()
-                        ->withTrashed()
-                        ->exists()
-                ) {
-
-                    throw new \Exception(
-                        'Category still has related services.'
-                    );
-                }
-
-                $imagePath = $category->image;
-
-                $category->forceDelete();
-
-                return $category;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Image
-            |--------------------------------------------------------------------------
-            */
-
-            if ($imagePath) {
-
-                Storage::disk('public')
-                    ->delete($imagePath);
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Service Category',
-
-                'Permanently deleted category: '.$category->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Service category permanently deleted.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        return app(ImageService::class)->store($image, $folder, $name);
+        return $this->trashForceDelete($id);
     }
 }

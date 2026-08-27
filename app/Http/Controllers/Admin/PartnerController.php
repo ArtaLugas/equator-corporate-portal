@@ -2,41 +2,46 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\AuthorizesModuleActions;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Models\Partner;
-use App\Services\ImageService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
-class PartnerController extends Controller
+class PartnerController extends Controller implements HasMiddleware
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Pagination
-    |--------------------------------------------------------------------------
-    */
+    use AuthorizesModuleActions, ManagesTrash;
 
-    private const PAGINATION = 10;
+    protected static string $trashModel = Partner::class;
 
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
+    protected static string $trashModule = 'Partner';
 
+    protected static string $trashNoun = 'partner';
+
+    protected static string $trashView = 'admin.partners.trash';
+
+    protected static string $trashCollection = 'partners';
+
+    public static function middleware(): array
+    {
+        return static::moduleMiddleware('partner');
+    }
+
+    protected function trashedFiles(Model $record): array
+    {
+        return [$record->logo];
+    }
+
+    // INDEX
     public function index(Request $request)
     {
         $query = Partner::query();
 
-        /*
-        |--------------------------------------------------------------------------
-        | Search
-        |--------------------------------------------------------------------------
-        */
-
+        // Search
         if ($request->filled('search')) {
 
             $search = trim($request->search);
@@ -48,12 +53,7 @@ class PartnerController extends Controller
             });
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Status Filter
-        |--------------------------------------------------------------------------
-        */
-
+        // Status Filter
         if ($request->filled('status')) {
 
             $query->where(
@@ -62,51 +62,16 @@ class PartnerController extends Controller
             );
         }
 
-        /*
-        |--------------------------------------------------------------------------
-        | Sorting
-        |--------------------------------------------------------------------------
-        */
+        // Sorting
+        match ($request->sort) {
+            'oldest' => $query->oldest(),
+            'name_asc' => $query->orderBy('name'),
+            'name_desc' => $query->orderByDesc('name'),
+            'display_order' => $query->orderBy('display_order'),
+            default => $query->latest(),
+        };
 
-        switch ($request->sort) {
-
-            case 'oldest':
-
-                $query->oldest();
-
-                break;
-
-            case 'name_asc':
-
-                $query->orderBy('name');
-
-                break;
-
-            case 'name_desc':
-
-                $query->orderByDesc('name');
-
-                break;
-
-            case 'display_order':
-
-                $query->orderBy('display_order');
-
-                break;
-
-            default:
-
-                $query->latest();
-
-                break;
-        }
-
-        /*
-        |--------------------------------------------------------------------------
-        | Pagination
-        |--------------------------------------------------------------------------
-        */
-
+        // Pagination
         $partners = $query
             ->paginate(self::PAGINATION)
             ->withQueryString();
@@ -117,47 +82,25 @@ class PartnerController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CREATE
-    |--------------------------------------------------------------------------
-    */
-
+    // CREATE
     public function create()
     {
         return view('admin.partners.create');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | STORE
-    |--------------------------------------------------------------------------
-    */
-
+    // STORE
     public function store(Request $request)
     {
         $validated = $this->validateData($request);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $logoPath = null;
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload Logo
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload Logo
             if ($request->hasFile('logo')) {
 
                 $logoPath = $this->uploadImage(
@@ -172,28 +115,16 @@ class PartnerController extends Controller
                 $validated['logo'] = $logoPath;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Create Partner
-            |--------------------------------------------------------------------------
-            */
-
+            // Create Partner
             $partner = Partner::create($validated);
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Partner',
 
                 'Created partner: '.$partner->name
             );
-
-            DB::commit();
 
             return redirect()
                 ->route('admin.partners.index')
@@ -204,14 +135,7 @@ class PartnerController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Logo
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Logo
             if ($logoPath) {
 
                 Storage::disk('public')
@@ -229,12 +153,7 @@ class PartnerController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW
     public function show(Partner $partner)
     {
         return view(
@@ -243,12 +162,7 @@ class PartnerController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | EDIT
-    |--------------------------------------------------------------------------
-    */
-
+    // EDIT
     public function edit(Partner $partner)
     {
         return view(
@@ -257,12 +171,7 @@ class PartnerController extends Controller
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    */
-
+    // UPDATE
     public function update(
         Request $request,
         Partner $partner
@@ -270,12 +179,7 @@ class PartnerController extends Controller
 
         $validated = $this->validateData($request, $partner);
 
-        /*
-        |--------------------------------------------------------------------------
-        | Default Display Order
-        |--------------------------------------------------------------------------
-        */
-
+        // Default Display Order
         $validated['display_order'] ??= 1;
 
         $oldLogo = $partner->logo;
@@ -284,14 +188,7 @@ class PartnerController extends Controller
 
         try {
 
-            DB::beginTransaction();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Upload New Logo
-            |--------------------------------------------------------------------------
-            */
-
+            // Upload New Logo
             if ($request->hasFile('logo')) {
 
                 $newLogo = $this->uploadImage(
@@ -306,45 +203,23 @@ class PartnerController extends Controller
                 $validated['logo'] = $newLogo;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Remove Existing Logo
-            |--------------------------------------------------------------------------
-            */
-
+            // Remove Existing Logo
             if (! $request->hasFile('logo') && $request->boolean('remove_image')) {
 
                 $validated['logo'] = null;
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Update Partner
-            |--------------------------------------------------------------------------
-            */
-
+            // Update Partner
             $partner->update($validated);
 
-            DB::commit();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Logo (replaced)
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Logo (replaced)
             if ($newLogo && $oldLogo) {
 
                 Storage::disk('public')
                     ->delete($oldLogo);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Old Logo (removed)
-            |--------------------------------------------------------------------------
-            */
-
+            // Delete Old Logo (removed)
             if (
                 $request->boolean('remove_image')
                 && $oldLogo
@@ -354,12 +229,7 @@ class PartnerController extends Controller
                     ->delete($oldLogo);
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
+            // Activity Log
             activity_log(
 
                 'Partner',
@@ -376,14 +246,7 @@ class PartnerController extends Controller
 
         } catch (\Throwable $e) {
 
-            DB::rollBack();
-
-            /*
-            |--------------------------------------------------------------------------
-            | Cleanup Uploaded Logo
-            |--------------------------------------------------------------------------
-            */
-
+            // Cleanup Uploaded Logo
             if ($newLogo) {
 
                 Storage::disk('public')
@@ -401,229 +264,13 @@ class PartnerController extends Controller
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (trash, bulk trash, restore + permanent delete live in ManagesTrash)
     public function destroy(Partner $partner)
     {
-        try {
-
-            DB::transaction(function () use ($partner) {
-
-                $partner->delete();
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Partner',
-
-                'Moved partner to trash: '.$partner->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Partner moved to trash.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
+        return $this->moveToTrash($partner);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | BULK DESTROY
-    |--------------------------------------------------------------------------
-    */
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        $count = Partner::whereIn('id', $ids)->get()->each->delete()->count();
-
-        activity_log('Partner', "Bulk moved {$count} partner(s) to trash.");
-
-        return back()->with('success', "{$count} partner(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash()
-    {
-        $partners = Partner::onlyTrashed()
-
-            ->latest()
-
-            ->paginate(self::PAGINATION);
-
-        return view(
-            'admin.partners.trash',
-            compact('partners')
-        );
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | RESTORE
-    |--------------------------------------------------------------------------
-    */
-
-    public function restore(int $id)
-    {
-        try {
-
-            $partner = DB::transaction(function () use ($id) {
-
-                $partner = Partner::onlyTrashed()
-                    ->findOrFail($id);
-
-                $partner->restore();
-
-                return $partner;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Partner',
-
-                'Restored partner: '.$partner->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Partner restored successfully.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | FORCE DELETE
-    |--------------------------------------------------------------------------
-    */
-
-    public function forceDelete(int $id)
-    {
-        $logoPath = null;
-
-        try {
-
-            $partner = DB::transaction(function () use (
-
-                $id,
-
-                &$logoPath
-
-            ) {
-
-                $partner = Partner::onlyTrashed()
-                    ->findOrFail($id);
-
-                $logoPath = $partner->logo;
-
-                $partner->forceDelete();
-
-                return $partner;
-            });
-
-            /*
-            |--------------------------------------------------------------------------
-            | Delete Logo
-            |--------------------------------------------------------------------------
-            */
-
-            if ($logoPath) {
-
-                Storage::disk('public')
-                    ->delete($logoPath);
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Activity Log
-            |--------------------------------------------------------------------------
-            */
-
-            activity_log(
-
-                'Partner',
-
-                'Permanently deleted partner: '.$partner->name
-            );
-
-            return back()->with(
-
-                'success',
-
-                'Partner permanently deleted.'
-            );
-
-        } catch (\Throwable $e) {
-
-            report($e);
-
-            return back()->with(
-
-                'error',
-
-                friendly_error($e)
-            );
-        }
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Validate Data
-    |--------------------------------------------------------------------------
-    */
-
+    // Validate Data
     private function validateData(Request $request, ?Partner $partner = null): array
     {
         return $request->validate([
@@ -666,20 +313,5 @@ class PartnerController extends Controller
         ], [
             'display_order.unique' => 'This display order is already used by another partner.',
         ]);
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Upload Image
-    |--------------------------------------------------------------------------
-    */
-
-    private function uploadImage(
-        UploadedFile $image,
-        string $folder,
-        string $name
-    ): string {
-
-        return app(ImageService::class)->store($image, $folder, $name);
     }
 }
