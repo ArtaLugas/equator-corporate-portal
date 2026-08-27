@@ -41,12 +41,7 @@ class Project extends Model
         'is_featured' => 'boolean',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIPS
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIPS
     public function services(): BelongsToMany
     {
         return $this->belongsToMany(Service::class);
@@ -57,12 +52,7 @@ class Project extends Model
         return $this->hasMany(ProjectImage::class);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SCOPES & MUTATORS
-    |--------------------------------------------------------------------------
-    */
-
+    // SCOPES & MUTATORS
     /** Limit to projects that may be shown publicly (excludes `planned`). */
     public function scopePublic(Builder $query): Builder
     {

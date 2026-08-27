@@ -16,12 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        /*
-        |--------------------------------------------------------------------------
-        | Override Default Auth Middleware
-        |--------------------------------------------------------------------------
-        */
-
+        // Override Default Auth Middleware
         $middleware->alias([
             'admin.auth' => AdminAuthenticate::class,
             'setlocale' => SetLocale::class,

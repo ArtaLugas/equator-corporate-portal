@@ -12,12 +12,7 @@ class Message extends Model
 {
     use HasFactory, SoftDeletes;
 
-    /*
-    |--------------------------------------------------------------------------
-    | Status Constants
-    |--------------------------------------------------------------------------
-    */
-
+    // Status Constants
     public const STATUS_UNREAD = 'unread';
 
     public const STATUS_READ = 'read';
@@ -62,12 +57,7 @@ class Message extends Model
         'archived_at',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Reference Number (e.g. EQ-20260715-000034) — unique, derived from the id.
-    |--------------------------------------------------------------------------
-    */
-
+    // Reference Number (e.g. EQ-20260715-000034) — unique, derived from the id.
     protected static function booted(): void
     {
         static::created(function (Message $message) {
@@ -87,23 +77,13 @@ class Message extends Model
         'archived_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
-
+    // Relationships
     public function replies(): HasMany
     {
         return $this->hasMany(MessageReply::class)->latest('sent_at');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Scopes
-    |--------------------------------------------------------------------------
-    */
-
+    // Scopes
     public function scopeStatus(Builder $query, ?string $status): Builder
     {
         return $query->when(
@@ -124,12 +104,7 @@ class Message extends Model
         });
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | State Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    // State Helpers
     public function isUnread(): bool
     {
         return $this->status === self::STATUS_UNREAD;

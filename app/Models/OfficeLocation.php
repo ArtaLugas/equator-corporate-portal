@@ -30,12 +30,7 @@ class OfficeLocation extends Model
         'display_order' => 'integer',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Scopes
-    |--------------------------------------------------------------------------
-    */
-
+    // Scopes
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', 'active');

@@ -30,12 +30,7 @@ class AboutSection extends Model
         'display_order' => 1,
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
-
+    // Relationships
     /**
      * Semua konten milik section ini (vision, mission, intro, dll).
      */
@@ -44,12 +39,7 @@ class AboutSection extends Model
         return $this->hasMany(AboutContent::class, 'section_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Helpers
-    |--------------------------------------------------------------------------
-    */
-
+    // Helpers
     /**
      * Ambil satu konten berdasarkan title dari relasi yang SUDAH di-load.
      * Bersifat case-insensitive dan tidak menimbulkan query tambahan.

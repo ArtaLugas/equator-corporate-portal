@@ -29,12 +29,7 @@ class Service extends Model
         'is_featured' => 'boolean',
     ];
 
-    /*
-    |-----------------------------------------------------------
-    |   Relationship
-    |-----------------------------------------------------------
-    */
-
+    //   Relationship
     public function category()
     {
         return $this->belongsTo(ServiceCategory::class, 'category_id');

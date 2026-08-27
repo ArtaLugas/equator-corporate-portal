@@ -24,12 +24,7 @@ class Faq extends Model
         'display_order' => 'integer',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Scopes
-    |--------------------------------------------------------------------------
-    */
-
+    // Scopes
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
         return $query->when($term, function ($q) use ($term) {

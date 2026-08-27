@@ -19,12 +19,7 @@ class Setting extends Model
 
     public const CACHE_KEY = 'app.settings.singleton';
 
-    /*
-    |--------------------------------------------------------------------------
-    | Singleton Accessor
-    |--------------------------------------------------------------------------
-    */
-
+    // Singleton Accessor
     public static function current(): self
     {
         return Cache::rememberForever(
@@ -33,12 +28,7 @@ class Setting extends Model
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Cache Busting
-    |--------------------------------------------------------------------------
-    */
-
+    // Cache Busting
     protected static function booted(): void
     {
         static::saved(fn () => Cache::forget(self::CACHE_KEY));

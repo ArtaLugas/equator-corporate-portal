@@ -28,12 +28,7 @@ class AboutContent extends Model
         'status',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | SCOPES
-    |--------------------------------------------------------------------------
-    */
-
+    // SCOPES
     /**
      * Filter konten berdasarkan identifier mesin yang stabil.
      * Contoh: AboutContent::key('vision')->first()
@@ -43,12 +38,7 @@ class AboutContent extends Model
         return $query->where('key', $key);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIP
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIP
     public function section(): BelongsTo
     {
         return $this->belongsTo(

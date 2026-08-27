@@ -22,12 +22,7 @@ class MessageReply extends Model
         'sent_at' => 'datetime',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Relationships
-    |--------------------------------------------------------------------------
-    */
-
+    // Relationships
     public function message(): BelongsTo
     {
         return $this->belongsTo(Message::class);

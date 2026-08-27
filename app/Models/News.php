@@ -33,23 +33,13 @@ class News extends Model
         'is_featured' => 'boolean',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | RELATIONSHIPS
-    |--------------------------------------------------------------------------
-    */
-
+    // RELATIONSHIPS
     public function category()
     {
         return $this->belongsTo(NewsCategory::class, 'category_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SCOPES
-    |--------------------------------------------------------------------------
-    */
-
+    // SCOPES
     /**
      * Publicly visible articles: published AND past their publish time.
      *
