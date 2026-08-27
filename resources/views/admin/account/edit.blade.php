@@ -193,14 +193,22 @@
                 </div>
 
                 <script>
-                    (function() {
-                        // Bundled by resources/js/admin.js; the manual key covers the rest.
-                        if (typeof qrcode !== 'function') return;
+                    // qrcode comes from the admin bundle, which @vite loads as a module —
+                    // deferred, so it is not defined yet while this script parses. Modules
+                    // run before DOMContentLoaded fires, so that is where it is ready.
+                    document.addEventListener('DOMContentLoaded', function() {
+                        // The manual key below still enrolls the account, so a missing
+                        // bundle is survivable — but say so instead of leaving an empty box.
+                        if (typeof qrcode !== 'function') {
+                            console.warn('2FA: qrcode() is missing from the admin bundle; use the manual key.');
+                            return;
+                        }
+
                         var qr = qrcode(0, 'M');
                         qr.addData(@json($twoFactor['uri']));
                         qr.make();
                         document.getElementById('twofa-qr').innerHTML = qr.createImgTag(5, 8);
-                    })();
+                    });
                 </script>
             @else
                 {{-- ---------- NOT ENABLED ---------- --}}
