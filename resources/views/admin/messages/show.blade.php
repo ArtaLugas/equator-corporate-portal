@@ -151,7 +151,7 @@
                     <div class="space-y-3">
 
                         {{-- REPLY --}}
-                        @can('reply', $message)
+                        @can('message.reply')
                             <button type="button" @click="replyOpen = true"
                                 class="flex w-full items-center justify-center gap-2 rounded-xl bg-equator-dark px-4 py-3 text-sm font-bold text-white transition hover:bg-equator-bright">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -161,7 +161,7 @@
                         @endcan
 
                         {{-- ARCHIVE / UNARCHIVE --}}
-                        @can('archive', $message)
+                        @can('message.archive')
                             @if ($message->isArchived())
                                 <form action="{{ route('admin.messages.unarchive', $message) }}" method="POST">
                                     @csrf @method('PATCH')
@@ -181,7 +181,7 @@
                         @endcan
 
                         {{-- SPAM / NOT SPAM --}}
-                        @can('spam', $message)
+                        @can('message.spam')
                             @if ($message->isSpam())
                                 <form action="{{ route('admin.messages.unread', $message) }}" method="POST">
                                     @csrf @method('PATCH')
@@ -240,7 +240,7 @@
         </div>
 
         {{-- ========================= REPLY MODAL ========================= --}}
-        @can('reply', $message)
+        @can('message.reply')
             <div x-show="replyOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4">
                 {{-- backdrop --}}
                 <div x-show="replyOpen" x-transition.opacity @click="replyOpen = false"

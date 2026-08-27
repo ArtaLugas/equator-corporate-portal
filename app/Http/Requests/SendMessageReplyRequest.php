@@ -2,22 +2,14 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Message;
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * Authorization is the route's `can:message.reply` middleware
+ * (see MessageController::middleware) — not repeated here.
+ */
 class SendMessageReplyRequest extends FormRequest
 {
-    /**
-     * Authorized via the MessagePolicy@reply ability.
-     */
-    public function authorize(): bool
-    {
-        $message = $this->route('message');
-
-        return $message instanceof Message
-            && $this->user('admin')?->can('reply', $message);
-    }
-
     public function rules(): array
     {
         return [

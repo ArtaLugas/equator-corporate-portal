@@ -3,18 +3,38 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\AuthorizesModuleActions;
+use App\Http\Controllers\Concerns\ManagesTrash;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SendMessageReplyRequest;
-use App\Jobs\SendContactReply;
+use App\Mail\ContactMessageReplyMail;
 use App\Models\Message;
 use App\Services\LeadAnalytics;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 
 class MessageController extends Controller implements HasMiddleware
 {
     use AuthorizesModuleActions;
+    use ManagesTrash {
+        trash as private trashIndex;
+        bulkDestroy as private trashBulkDestroy;
+        restore as private trashRestore;
+        forceDelete as private trashForceDelete;
+    }
+
+    protected static string $trashModel = Message::class;
+
+    protected static string $trashModule = 'Messages';
+
+    protected static string $trashNoun = 'message';
+
+    protected static string $trashView = 'admin.messages.trash';
+
+    protected static string $trashCollection = 'messages';
 
     /**
      * Gate each action behind its "message.{ability}" permission. Mirrors the
@@ -35,18 +55,9 @@ class MessageController extends Controller implements HasMiddleware
         ]);
     }
 
-    private const PAGINATION = 15;
-
-    /*
-    |--------------------------------------------------------------------------
-    | INDEX
-    |--------------------------------------------------------------------------
-    */
-
+    // INDEX
     public function index(Request $request)
     {
-        $this->authorize('viewAny', Message::class);
-
         $messages = Message::query()
             ->search($request->search)
             ->status($request->status)
@@ -65,31 +76,17 @@ class MessageController extends Controller implements HasMiddleware
         return view('admin.messages.index', compact('messages', 'counts'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | LEAD ANALYTICS (mini-CRM dashboard)
-    |--------------------------------------------------------------------------
-    */
-
+    // LEAD ANALYTICS (mini-CRM dashboard)
     public function analytics(LeadAnalytics $analytics)
     {
-        $this->authorize('viewAny', Message::class);
-
         $data = $analytics->summary();
 
         return view('admin.messages.analytics', compact('data'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SHOW (auto mark as read)
-    |--------------------------------------------------------------------------
-    */
-
+    // SHOW (auto mark as read)
     public function show(Message $message)
     {
-        $this->authorize('view', $message);
-
         // Auto-transition unread → read on open.
         if ($message->isUnread()) {
             $message->update(['status' => Message::STATUS_READ]);
@@ -101,12 +98,7 @@ class MessageController extends Controller implements HasMiddleware
         return view('admin.messages.show', compact('message'));
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | REPLY
-    |--------------------------------------------------------------------------
-    */
-
+    // REPLY
     public function reply(SendMessageReplyRequest $request, Message $message)
     {
         $validated = $request->validated();
@@ -131,11 +123,11 @@ class MessageController extends Controller implements HasMiddleware
             });
 
             // Send the reply through Brevo SMTP (queued).
-            SendContactReply::dispatch(
+            Mail::to($message)->send(new ContactMessageReplyMail(
                 $message,
                 $validated['subject'],
                 $validated['reply_message'],
-            );
+            ));
 
             activity_log('Messages', 'Message Replied: #'.$message->id.' to '.$message->email);
 
@@ -149,16 +141,9 @@ class MessageController extends Controller implements HasMiddleware
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | ARCHIVE / UNARCHIVE
-    |--------------------------------------------------------------------------
-    */
-
+    // ARCHIVE / UNARCHIVE
     public function archive(Message $message)
     {
-        $this->authorize('archive', $message);
-
         $message->update([
             'status' => Message::STATUS_ARCHIVED,
             'archived_at' => now(),
@@ -171,8 +156,6 @@ class MessageController extends Controller implements HasMiddleware
 
     public function unarchive(Message $message)
     {
-        $this->authorize('archive', $message);
-
         $message->update([
             'status' => Message::STATUS_READ,
             'archived_at' => null,
@@ -183,16 +166,9 @@ class MessageController extends Controller implements HasMiddleware
         return back()->with('success', 'Message moved back to inbox.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | SPAM / RESTORE FROM SPAM
-    |--------------------------------------------------------------------------
-    */
-
+    // SPAM / RESTORE FROM SPAM
     public function markSpam(Message $message)
     {
-        $this->authorize('spam', $message);
-
         $message->update(['status' => Message::STATUS_SPAM]);
 
         activity_log('Messages', 'Marked as Spam: #'.$message->id);
@@ -202,8 +178,6 @@ class MessageController extends Controller implements HasMiddleware
 
     public function markUnread(Message $message)
     {
-        $this->authorize('spam', $message);
-
         $message->update(['status' => Message::STATUS_UNREAD]);
 
         activity_log('Messages', 'Message restored to inbox (unread): #'.$message->id);
@@ -211,99 +185,55 @@ class MessageController extends Controller implements HasMiddleware
         return back()->with('success', 'Message restored to inbox.');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DESTROY (soft delete → trash) — Super Admin only
-    |--------------------------------------------------------------------------
-    */
-
+    // DESTROY (soft delete → trash) — Super Admin only
     public function destroy(Message $message)
     {
-        $this->authorize('delete', $message);
-
-        $message->delete();
-
-        activity_log('Messages', 'Message Deleted (trashed): #'.$message->id);
+        $this->authorize('delete', Message::class);
 
         // Redirect to the inbox, NOT back(): this action is triggered from the
         // message detail page, and back() would return to that same detail URL —
         // which now 404s because the message is soft-deleted and the show route's
         // implicit binding excludes trashed records.
-        return redirect()->route('admin.messages.index')
-            ->with('success', 'Message moved to trash.');
+        return $this->moveToTrash($message)
+            ->setTargetUrl(route('admin.messages.index'));
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | BULK DESTROY
-    |--------------------------------------------------------------------------
-    */
-
-    public function bulkDestroy()
-    {
-        $ids = array_map('intval', (array) request()->input('ids', []));
-
-        if (empty($ids)) {
-            return back()->with('error', __('flash.none_selected'));
-        }
-
-        // Authorize each message exactly like single-delete (Super Admin gate),
-        // so a non-permitted admin is blocked (403) before anything is trashed.
-        $messages = Message::whereIn('id', $ids)->get();
-        $count = 0;
-        foreach ($messages as $message) {
-            $this->authorize('delete', $message);
-            $message->delete();
-            $count++;
-        }
-
-        activity_log('Message', "Bulk moved {$count} message(s) to trash.");
-
-        return back()->with('success', "{$count} message(s) moved to trash.");
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | TRASH — Super Admin only
-    |--------------------------------------------------------------------------
-    */
-
-    public function trash(Request $request)
+     * The trash and everything reachable from it stay Super-Admin-only
+     * (MessagePolicy) on top of the can:message.view / can:message.delete
+     * middleware — the plumbing itself lives in ManagesTrash.
+     */
+    public function trash()
     {
         $this->authorize('viewTrash', Message::class);
 
-        $messages = Message::onlyTrashed()
-            ->search($request->search)
-            ->latest('deleted_at')
-            ->paginate(self::PAGINATION)
-            ->withQueryString();
-
-        return view('admin.messages.trash', compact('messages'));
+        return $this->trashIndex();
     }
 
-    public function restore(int $id)
+    public function bulkDestroy(): RedirectResponse
     {
-        $message = Message::onlyTrashed()->findOrFail($id);
+        $this->authorize('delete', Message::class);
 
-        $this->authorize('restore', $message);
-
-        $message->restore();
-
-        activity_log('Messages', 'Message Restored: #'.$message->id);
-
-        return back()->with('success', 'Message restored.');
+        return $this->trashBulkDestroy();
     }
 
-    public function forceDelete(int $id)
+    public function restore(int $id): RedirectResponse
     {
-        $message = Message::onlyTrashed()->findOrFail($id);
+        $this->authorize('restore', Message::class);
 
-        $this->authorize('forceDelete', $message);
+        return $this->trashRestore($id);
+    }
 
-        $message->forceDelete();
+    public function forceDelete(int $id): RedirectResponse
+    {
+        $this->authorize('forceDelete', Message::class);
 
-        activity_log('Messages', 'Message Force Deleted: #'.$id);
+        return $this->trashForceDelete($id);
+    }
 
-        return back()->with('success', 'Message permanently deleted.');
+    /** Messages are identified by id + sender in the audit log, not by name. */
+    protected function trashLabel(Model $record): string
+    {
+        return '#'.$record->getKey().' from '.$record->email;
     }
 }

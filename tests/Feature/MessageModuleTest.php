@@ -2,13 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SendContactReply;
-use App\Jobs\SendNewMessageNotification;
+use App\Mail\ContactMessageReplyMail;
+use App\Mail\NewContactMessageMail;
 use App\Models\Admin;
 use App\Models\Message;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class MessageModuleTest extends TestCase
@@ -17,7 +17,7 @@ class MessageModuleTest extends TestCase
 
     public function test_visitor_can_submit_contact_form(): void
     {
-        Queue::fake();
+        Mail::fake();
 
         // The public form always requires Turnstile (unlike admin login, which only
         // enforces it when configured), so a happy-path submit must stub it.
@@ -37,7 +37,7 @@ class MessageModuleTest extends TestCase
             'status' => Message::STATUS_UNREAD,
         ]);
 
-        Queue::assertPushed(SendNewMessageNotification::class);
+        Mail::assertQueued(NewContactMessageMail::class);
     }
 
     public function test_contact_form_validation_fails_without_required_fields(): void
@@ -75,7 +75,7 @@ class MessageModuleTest extends TestCase
 
     public function test_admin_can_reply_to_message(): void
     {
-        Queue::fake();
+        Mail::fake();
 
         $message = Message::create([
             'name' => 'A', 'email' => 'a@b.com', 'subject' => 'Hi',
@@ -93,7 +93,7 @@ class MessageModuleTest extends TestCase
         $this->assertSame(Message::STATUS_REPLIED, $message->fresh()->status);
         $this->assertNotNull($message->fresh()->replied_at);
 
-        Queue::assertPushed(SendContactReply::class);
+        Mail::assertQueued(ContactMessageReplyMail::class);
     }
 
     public function test_admin_can_archive_and_spam(): void
@@ -119,6 +119,23 @@ class MessageModuleTest extends TestCase
 
         $this->actingAs($admin, 'admin')->get(route('admin.messages.trash'))->assertForbidden();
         $this->actingAs($admin, 'admin')->delete(route('admin.messages.destroy', $message))->assertForbidden();
+    }
+
+    public function test_bulk_trash_is_super_admin_only(): void
+    {
+        $message = Message::create(['name' => 'A', 'email' => 'a@b.com', 'subject' => 'S', 'message' => 'B']);
+
+        // A regular admin holds message.delete (content permission) but MessagePolicy
+        // still refuses — the bulk route must not be a way around the single-delete gate.
+        $this->actingAs(Admin::factory()->create(), 'admin')
+            ->post(route('admin.messages.bulk-destroy'), ['ids' => [$message->id]])
+            ->assertForbidden();
+        $this->assertNotSoftDeleted('messages', ['id' => $message->id]);
+
+        $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin')
+            ->post(route('admin.messages.bulk-destroy'), ['ids' => [$message->id]])
+            ->assertRedirect();
+        $this->assertSoftDeleted('messages', ['id' => $message->id]);
     }
 
     public function test_super_admin_can_soft_delete_restore_and_force_delete(): void
