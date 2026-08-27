@@ -4,21 +4,16 @@ namespace App\Mail;
 
 use App\Models\Admin;
 use App\Services\BrevoMailConfigurator;
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Queue\SerializesModels;
 
 /**
  * Password-reset link sent to an admin who used "Forgot password". Sent through
- * the CMS-configured Brevo mailer (see SendPasswordResetLink).
+ * the CMS-configured Brevo mailer (see BrevoMailable).
  */
-class AdminPasswordResetMail extends Mailable
+class AdminPasswordResetMail extends BrevoMailable
 {
-    use Queueable, SerializesModels;
-
     public function __construct(
         public Admin $admin,
         public string $resetUrl,

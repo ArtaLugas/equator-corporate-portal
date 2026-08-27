@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
-use App\Jobs\SendPasswordResetLink;
+use App\Mail\AdminPasswordResetMail;
 use App\Support\Rbac;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Mail;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -69,12 +70,7 @@ class Admin extends Authenticatable
         'two_factor_confirmed_at' => 'datetime',
     ];
 
-    /*
-    |-----------------------------------------------------------
-    |   Relationship
-    |-----------------------------------------------------------
-    */
-
+    //   Relationship
     public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class);
@@ -85,12 +81,7 @@ class Admin extends Authenticatable
         return $this->hasMany(MessageReply::class);
     }
 
-    /*
-    |-----------------------------------------------------------
-    |   Role Helpers
-    |-----------------------------------------------------------
-    */
-
+    //   Role Helpers
     public function isSuperAdmin(): bool
     {
         return $this->role === 'super_admin';
@@ -110,12 +101,7 @@ class Admin extends Authenticatable
         return ! is_null($this->two_factor_confirmed_at) && ! is_null($this->two_factor_secret);
     }
 
-    /*
-    |-----------------------------------------------------------
-    |   Password Reset
-    |-----------------------------------------------------------
-    */
-
+    //   Password Reset
     /**
      * Send the reset link through the CMS Brevo mailer (queued) instead of the
      * default notification mail channel, so it uses the same transport as every
@@ -131,6 +117,6 @@ class Admin extends Authenticatable
             'email' => $this->getEmailForPasswordReset(),
         ]);
 
-        SendPasswordResetLink::dispatch($this, $url, $expires);
+        Mail::to($this)->send(new AdminPasswordResetMail($this, $url, $expires));
     }
 }

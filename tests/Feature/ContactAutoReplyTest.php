@@ -2,9 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SendContactAutoReply;
-use App\Jobs\SendNewMessageNotification;
 use App\Mail\ContactAutoReplyMail;
+use App\Mail\NewContactMessageMail;
 use App\Models\Admin;
 use App\Models\Message;
 use App\Notifications\NewContactMessage;
@@ -12,7 +11,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class ContactAutoReplyTest extends TestCase
@@ -43,13 +41,16 @@ class ContactAutoReplyTest extends TestCase
         $this->assertNotSame($a->reference, $b->reference);
     }
 
-    public function test_job_sends_auto_reply_to_the_visitor(): void
+    public function test_auto_reply_is_queued_to_the_visitor(): void
     {
         Mail::fake();
+        $message = $this->newMessage();
 
-        (new SendContactAutoReply($this->newMessage(), 'en'))->handle();
+        Mail::to($message->email)->send(new ContactAutoReplyMail($message));
 
-        Mail::assertSent(ContactAutoReplyMail::class, fn ($mail) => $mail->hasTo('jane@example.com'));
+        // ContactAutoReplyMail is a ShouldQueue mailable, so it must be QUEUED
+        // (not sent inline) — the visitor's request never waits on SMTP.
+        Mail::assertQueued(ContactAutoReplyMail::class, fn ($mail) => $mail->hasTo('jane@example.com'));
     }
 
     public function test_auto_reply_renders_in_both_locales_with_required_content(): void
@@ -80,7 +81,7 @@ class ContactAutoReplyTest extends TestCase
         config(['services.turnstile.secret_key' => 'test-secret']);
         Http::fake(['*siteverify*' => Http::response(['success' => true])]);
 
-        Queue::fake();
+        Mail::fake();
         Notification::fake();
 
         $this->post('/contact', [
@@ -94,14 +95,14 @@ class ContactAutoReplyTest extends TestCase
         $message = Message::where('email', 'jane@example.com')->firstOrFail();
         $this->assertMatchesRegularExpression('/^EQ-\d{8}-\d{6}$/', $message->reference);
 
-        // 1) Admin notification (office email job + in-app bell) still fires.
-        Queue::assertPushed(SendNewMessageNotification::class);
+        // 1) Admin notification (office email + in-app bell) still fires.
+        Mail::assertQueued(NewContactMessageMail::class);
         Notification::assertSentTo($admin, NewContactMessage::class);
 
         // 2) Visitor auto-reply queued in the active locale.
-        Queue::assertPushed(
-            SendContactAutoReply::class,
-            fn ($job) => $job->message->email === 'jane@example.com' && $job->locale === 'en'
+        Mail::assertQueued(
+            ContactAutoReplyMail::class,
+            fn ($mail) => $mail->hasTo('jane@example.com') && $mail->locale === 'en'
         );
     }
 }

@@ -3,15 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreContactMessageRequest;
-use App\Jobs\SendContactAutoReply;
-use App\Jobs\SendNewMessageNotification;
+use App\Mail\ContactAutoReplyMail;
+use App\Mail\NewContactMessageMail;
 use App\Models\Admin;
 use App\Models\Message;
 use App\Models\OfficeLocation;
 use App\Models\SocialLink;
 use App\Notifications\NewContactMessage;
+use App\Services\BrevoMailConfigurator;
 use App\Services\LeadSource;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -79,8 +81,14 @@ class ContactController extends Controller
         // relay can be blocked/redirected — that must NOT 500 the visitor, since
         // the message is already saved above. Log the failure and move on.
         try {
-            SendNewMessageNotification::dispatch($message);
-            SendContactAutoReply::dispatch($message, app()->getLocale());
+            Mail::to(BrevoMailConfigurator::officeEmail())
+                ->send(new NewContactMessageMail($message));
+
+            if (filled($message->email)) {
+                Mail::to($message->email)
+                    ->locale(app()->getLocale())
+                    ->send(new ContactAutoReplyMail($message));
+            }
         } catch (\Throwable $e) {
             report($e);
         }
