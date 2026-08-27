@@ -2,13 +2,7 @@
 
 use App\Models\ActivityLog;
 use App\Models\Visitor;
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote')->hourly();
 
 /*
 |--------------------------------------------------------------------------
@@ -32,12 +26,8 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')
     ->everyMinute()
     ->withoutOverlapping();
 
-/*
-|--------------------------------------------------------------------------
-| Backups (database daily; uploaded files weekly + monthly) — off-peak.
-| Same single cron entry drives these. Retention + integrity run after.
-|--------------------------------------------------------------------------
-*/
+// Backups (database daily; uploaded files weekly + monthly) — off-peak.
+// Same single cron entry drives these. Retention + integrity run after.
 Schedule::command('backup:run --type=daily')
     ->dailyAt('02:00')->withoutOverlapping()->runInBackground();
 

@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 import typography from '@tailwindcss/typography';
 export default {
-    content: ['./resources/**/*.blade.php', './resources/**/*.js', './resources/**/*.vue'],
+    content: ['./resources/**/*.blade.php', './resources/**/*.js'],
 
     theme: {
         extend: {
@@ -22,5 +22,5 @@ export default {
         },
     },
 
-    plugins: [require('@tailwindcss/typography'), typography],
+    plugins: [typography],
 };
