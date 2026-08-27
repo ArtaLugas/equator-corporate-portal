@@ -3,6 +3,7 @@
 use App\Models\ActivityLog;
 use App\Models\OfficeLocation;
 use App\Models\Setting;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 
 if (! function_exists('activity_log')) {
@@ -60,9 +61,9 @@ if (! function_exists('friendly_error')) {
      * failures are mapped to actionable guidance; anything else falls back to a
      * safe generic message. The full exception is still logged via report().
      */
-    function friendly_error(\Throwable $e): string
+    function friendly_error(Throwable $e): string
     {
-        if ($e instanceof \Illuminate\Database\QueryException) {
+        if ($e instanceof QueryException) {
             return match ((int) ($e->errorInfo[1] ?? 0)) {
                 1451 => __('flash.error_fk'),          // FK restrict — still referenced
                 1062 => __('flash.error_duplicate'),   // unique constraint
@@ -148,41 +149,5 @@ if (! function_exists('locale_url')) {
             : '/'.$locale.($base === '' ? '' : '/'.$base);
 
         return url(rtrim($path, '/') ?: '/');
-    }
-}
-
-if (! function_exists('cookie_consent')) {
-
-    /**
-     * Read the visitor's stored cookie-consent choices (set client-side by the
-     * consent banner). This is the server-side extension hook: pass a category
-     * id to check whether it was granted.
-     *
-     *   cookie_consent()             → ['analytics' => true, ...] (or [] if none)
-     *   cookie_consent('analytics')  → bool
-     *
-     * 'necessary' is always granted. Any non-necessary category defaults to
-     * false until the visitor explicitly grants it, so a future feature can gate
-     * on it safely. NOTE: per the current compliance decision, first-party
-     * visitor analytics is disclosed under legitimate interest and is NOT gated
-     * by this helper — it exists so gating is a one-line change later.
-     */
-    function cookie_consent(?string $category = null)
-    {
-        $name = config('cookie_consent.cookie_name', 'equator_cookie_consent');
-        $raw = request()?->cookie($name);
-        $data = is_string($raw) ? json_decode($raw, true) : null;
-
-        $granted = is_array($data['categories'] ?? null) ? $data['categories'] : [];
-
-        if ($category === null) {
-            return $granted;
-        }
-
-        if ($category === 'necessary') {
-            return true;
-        }
-
-        return (bool) ($granted[$category] ?? false);
     }
 }

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Tests\TestCase;
 
 /**
@@ -65,23 +64,6 @@ class PrivacyComplianceTest extends TestCase
             ->assertOk()
             ->assertSee(__('contact.privacy'))
             ->assertSee(route('privacy'));
-    }
-
-    public function test_cookie_consent_helper(): void
-    {
-        // No consent cookie yet → necessary granted, optional denied.
-        $this->assertTrue(cookie_consent('necessary'));
-        $this->assertFalse(cookie_consent('analytics'));
-        $this->assertSame([], cookie_consent());
-
-        // With a stored choice on the request.
-        $payload = json_encode(['version' => 1, 'categories' => ['analytics' => true, 'marketing' => false]]);
-        $this->app->instance('request', Request::create('/', 'GET', [], ['equator_cookie_consent' => $payload]));
-
-        $this->assertTrue(cookie_consent('analytics'));
-        $this->assertFalse(cookie_consent('marketing'));
-        $this->assertTrue(cookie_consent('necessary'));  // always on
-        $this->assertSame(['analytics' => true, 'marketing' => false], cookie_consent());
     }
 
     public function test_consent_categories_are_config_driven(): void
