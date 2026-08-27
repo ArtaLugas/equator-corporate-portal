@@ -34,7 +34,7 @@
 
     <div class="toolbar">
         <a href="{{ route('admin.dashboard') }}" class="btn secondary">← Back</a>
-        <a href="{{ route('admin.dashboard.export') }}" class="btn secondary">Export Excel</a>
+        <a href="{{ route('admin.dashboard.export') }}" class="btn secondary">Export CSV</a>
         <button class="btn" onclick="window.print()">Print / Save as PDF</button>
     </div>
 
